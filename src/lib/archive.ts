@@ -20,6 +20,7 @@ export type NoteArchive = {
   branch: string
   url: string
   updated: string
+  read: string[]
   notes: ArchiveNote[]
 }
 
@@ -44,24 +45,33 @@ export function substantiveNotes(notes: Annotation[]): Annotation[] {
   return notes.filter((note) => note.note.trim() || note.messages.length > 0)
 }
 
-export function notesSignature(notes: Annotation[]): string {
-  return JSON.stringify(substantiveNotes(notes).map((note) => ({
-    id: note.id,
-    path: note.path,
-    startLine: note.startLine,
-    endLine: note.endLine,
-    note: note.note,
-    messages: note.messages,
-    panel: note.panel,
-    color: note.color,
-    updatedAt: note.updatedAt,
-  })))
+export function readList(paths: Iterable<string> | null | undefined): string[] {
+  if (!paths) return []
+  return [...new Set([...paths].filter((path) => path.trim()))].sort((a, b) => a.localeCompare(b))
+}
+
+export function notesSignature(notes: Annotation[], read: Iterable<string> = []): string {
+  return JSON.stringify({
+    notes: substantiveNotes(notes).map((note) => ({
+      id: note.id,
+      path: note.path,
+      startLine: note.startLine,
+      endLine: note.endLine,
+      note: note.note,
+      messages: note.messages,
+      panel: note.panel,
+      color: note.color,
+      updatedAt: note.updatedAt,
+    })),
+    read: readList(read),
+  })
 }
 
 export function toArchive(
   repo: Pick<RepoMeta, 'owner' | 'name' | 'branch'>,
   notes: Annotation[],
   updated = new Date().toISOString(),
+  read: Iterable<string> = [],
 ): NoteArchive {
   return {
     repository: `${repo.owner}/${repo.name}`,
@@ -70,6 +80,7 @@ export function toArchive(
     branch: repo.branch,
     url: `https://github.com/${repo.owner}/${repo.name}`,
     updated,
+    read: readList(read),
     notes: substantiveNotes(notes).map((note) => ({
       id: note.id,
       path: note.path,
@@ -100,6 +111,7 @@ export function parseArchive(text: string): NoteArchive {
     branch: typeof doc.branch === 'string' ? doc.branch : '',
     url: typeof doc.url === 'string' ? doc.url : `https://github.com/${doc.owner}/${doc.name}`,
     updated: asIso(doc.updated),
+    read: readList(Array.isArray(doc.read) ? doc.read.filter((path): path is string => typeof path === 'string') : []),
     notes: Array.isArray(doc.notes) ? doc.notes.flatMap(normalizeNote) : [],
   }
 }
@@ -170,12 +182,13 @@ export async function fetchArchiveIfPresent(file: string): Promise<NoteArchive |
 export async function saveNoteArchive(
   repo: Pick<RepoMeta, 'owner' | 'name' | 'branch'>,
   notes: Annotation[],
+  read: Iterable<string> = [],
 ): Promise<string> {
   const file = archiveFileName(repo.owner, repo.name)
   const response = await fetch(`/api/notes/${encodeURIComponent(file)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'text/yaml' },
-    body: archiveToYaml(toArchive(repo, notes)),
+    body: archiveToYaml(toArchive(repo, notes, new Date().toISOString(), read)),
   })
   if (!response.ok) throw new Error(await response.text() || 'Could not save notes to data/repositories.')
   return `data/repositories/${file}`

@@ -40,6 +40,8 @@ export function useWorkspace() {
   filesRef.current = files
   const annotationsRef = useRef(annotations)
   annotationsRef.current = annotations
+  const readPathsRef = useRef(readPaths)
+  readPathsRef.current = readPaths
   const repoRef = useRef(repo)
   repoRef.current = repo
   const notesRepo = useRef<string | null>(null)
@@ -73,12 +75,13 @@ export function useWorkspace() {
     saveSettings(next)
   }, [])
 
-  const persistArchive = useCallback(async (meta: RepoMeta, notes: Annotation[]) => {
-    const signature = notesSignature(notes)
-    if (!substantiveNotes(notes).length || signature === archiveSignature.current) return
+  const persistArchive = useCallback(async (meta: RepoMeta, notes: Annotation[], read: Iterable<string>) => {
+    const marked = [...read]
+    const signature = notesSignature(notes, marked)
+    if ((!substantiveNotes(notes).length && marked.length === 0) || signature === archiveSignature.current) return
     archiveSignature.current = signature
     try {
-      const file = await saveNoteArchive(meta, notes)
+      const file = await saveNoteArchive(meta, notes, marked)
       if (repoRef.current?.owner === meta.owner && repoRef.current?.name === meta.name) setArchivePath(file)
     } catch (err) {
       archiveSignature.current = ''
@@ -90,10 +93,11 @@ export function useWorkspace() {
     if (!repo || notesRepo.current !== `${repo.owner}/${repo.name}`) return
     const handle = window.setTimeout(() => {
       saveNotes(repo, annotations)
-      void persistArchive(repo, annotations)
+      saveReadPaths(repo, readPaths)
+      void persistArchive(repo, annotations, readPaths)
     }, 500)
     return () => window.clearTimeout(handle)
-  }, [annotations, repo, persistArchive])
+  }, [annotations, readPaths, repo, persistArchive])
 
   const fileSet = useMemo(
     () => new Set(entries.filter((entry) => entry.type === 'blob').map((entry) => entry.path)),
@@ -168,7 +172,7 @@ export function useWorkspace() {
     void ensureFile(path)
   }, [ensureFile])
 
-  const loadRepository = useCallback(async (input: string, imported?: Annotation[]) => {
+  const loadRepository = useCallback(async (input: string, imported?: Annotation[], importedRead?: string[]) => {
     const location = parseRepoInput(input)
     if (!location) {
       setError('Use a GitHub URL, or owner/name.')
@@ -177,7 +181,7 @@ export function useWorkspace() {
     const previous = repoRef.current
     if (previous && notesRepo.current === `${previous.owner}/${previous.name}`) {
       saveNotes(previous, annotationsRef.current)
-      void persistArchive(previous, annotationsRef.current)
+      void persistArchive(previous, annotationsRef.current, readPathsRef.current)
     }
     setLoadingRepo(true)
     setError(null)
@@ -194,8 +198,11 @@ export function useWorkspace() {
       notesRepo.current = `${nextRepo.owner}/${nextRepo.name}`
       symbolCache.current.clear()
       let nextNotes = imported ?? loadNotes(nextRepo)
+      let nextRead = loadReadPaths(nextRepo)
       if (imported) {
-        archiveSignature.current = notesSignature(imported)
+        if (importedRead) nextRead = new Set(importedRead)
+        archiveSignature.current = notesSignature(imported, nextRead)
+        saveReadPaths(nextRepo, nextRead)
         setArchivePath(`data/repositories/${archiveFileName(nextRepo.owner, nextRepo.name)}`)
       } else {
         const saved = await fetchArchiveIfPresent(archiveFileName(nextRepo.owner, nextRepo.name))
@@ -204,7 +211,9 @@ export function useWorkspace() {
         const savedMax = saved ? Date.parse(saved.updated) || 0 : 0
         if (saved && savedMax >= storedMax) {
           nextNotes = savedNotes
-          archiveSignature.current = notesSignature(savedNotes)
+          nextRead = new Set(saved.read)
+          saveReadPaths(nextRepo, nextRead)
+          archiveSignature.current = notesSignature(savedNotes, nextRead)
           setArchivePath(`data/repositories/${archiveFileName(nextRepo.owner, nextRepo.name)}`)
         } else {
           archiveSignature.current = ''
@@ -212,7 +221,7 @@ export function useWorkspace() {
         }
       }
       setRepo(nextRepo)
-      setReadPaths(loadReadPaths(nextRepo))
+      setReadPaths(nextRead)
       setEntries(tree.entries)
       setTruncated(tree.truncated)
       setFiles(new Map())
@@ -383,7 +392,7 @@ export function useWorkspace() {
     if (previous && notesRepo.current === `${previous.owner}/${previous.name}`) {
       saveNotes(previous, annotationsRef.current)
     }
-    if (previous) void persistArchive(previous, annotationsRef.current)
+    if (previous) void persistArchive(previous, annotationsRef.current, readPathsRef.current)
     notesRepo.current = null
     setArchivePath(null)
     indexRun.current += 1
