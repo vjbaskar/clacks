@@ -3,7 +3,16 @@ owner: vjbaskar
 name: scint
 branch: main
 url: https://github.com/vjbaskar/scint
-updated: 2026-12-18T14:15:16.498Z
+updated: 2026-12-18T16:14:00.742Z
+read:
+  - .gitignore
+  - bin/hvg.py
+  - bin/integrate.py
+  - bin/merge.py
+  - bin/pca.py
+  - bin/scvi_integrate.py
+  - environment.yml
+  - README.md
 notes:
   - id: 57cd2e09-ee8f-4b27-944c-95c113223e1b
     path: bin/hvg.py
@@ -12,6 +21,7 @@ notes:
     created: 2026-12-18T13:13:46.277Z
     updated: 2026-12-18T13:14:10.661Z
     comment: ""
+    color: white
     discussion:
       - role: user
         content: What does this functools.partial do?
@@ -37,6 +47,7 @@ notes:
     created: 2026-12-18T13:47:39.639Z
     updated: 2026-12-18T13:47:46.452Z
     comment: Interesting piece of code to learn
+    color: white
     discussion: []
   - id: e3ab1501-eda3-401e-9547-df429c515281
     path: bin/integrate.py
@@ -94,3 +105,37 @@ notes:
     comment: Why scale here - Do we need this?
     color: red
     discussion: []
+  - id: d092d14f-aff0-449d-90a7-859be0b49217
+    path: main.nf
+    startLine: 142
+    endLine: 144
+    created: 2026-12-18T16:13:38.308Z
+    updated: 2026-12-18T16:13:59.337Z
+    comment: ""
+    color: white
+    discussion:
+      - role: user
+        content: What does this do?
+      - role: assistant
+        content: |-
+          This code snippet is part of a Nextflow pipeline script. It combines multiple channels to generate a list of tuples, each containing an ID and a file. Here's a breakdown of what it does:
+
+          1. **Channels Initialization**:
+             - `input_ch` is initialized from the `params.input` parameter, ensuring the file exists.
+             - `batches` is a channel containing batch keys, derived from `params.batch_keys`.
+             - `nhvgs` is a channel containing numbers of HVGs ( Highly Variable Genes), derived from `params.n_hvgs`.
+
+          2. **Combining Channels**:
+             - `combos` is created by combining the `batches`, `nhvgs`, and `input_ch` channels.
+             - The `combine` method is used to pair elements from `batches` and `nhvgs` with elements from `input_ch`.
+             - The `map` function processes each combination, generating a tuple. Each tuple contains:
+               - An ID string, formatted as `${batch}_hvg${n}`.
+               - The batch identifier.
+               - The number of HVGs.
+               - The file from the `input_ch` channel.
+
+          3. **Function Calls**:
+             - The `combine` method is called twice: first on `batches` and `nhvgs`, and then on the result of that and `input_ch`.
+             - The `map` function processes the combined elements.
+
+          This combination and mapping process effectively creates a list of configurations for further processing in the pipeline. Each configuration includes a unique ID, a batch identifier, the number of HVGs, and a file path, which will be used in subsequent steps of the pipeline.
