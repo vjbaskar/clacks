@@ -21,9 +21,10 @@ function githubHeaders(proxyReq: {
 export default defineConfig({
   plugins: [react(), notesArchivePlugin()],
   server: {
-    host: '127.0.0.1',
+    host: true,
     port: 5173,
     strictPort: true,
+    allowedHosts: true,
     proxy: {
       '/gh': {
         target: 'https://api.github.com',
@@ -49,9 +50,10 @@ export default defineConfig({
     },
   },
   preview: {
-    host: '127.0.0.1',
+    host: true,
     port: 5173,
     strictPort: true,
+    allowedHosts: true,
   },
   test: {
     environment: 'node',
