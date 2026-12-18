@@ -1,8 +1,8 @@
 # Clacks
 
-Clacks is a high-speed semaphore communications network in the Discworld, a set of towers in tandem to relay messages.
-
 This app is a GitHub repository reader. Open a repository, follow how its functions call each other, and write in the margin the way you would in a shared document. A note can stay a comment, or become a chat with a local model about that exact passage.
+
+Clacks is a high-speed semaphore communications network in the Discworld, a set of towers in tandem to relay messages. The notes column takes that name: a comment is a message relayed beside the code.
 
 ## Download
 
@@ -54,3 +54,5 @@ Open http://localhost:5173.
 npm test
 npm run build
 ```
+
+© 2026 Vijaya Baskar
