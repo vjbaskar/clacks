@@ -7,11 +7,11 @@ import {
   saveNoteArchive,
   substantiveNotes,
 } from './lib/archive'
-import { chooseInitialPath, fetchFile, fetchRepo, fetchTree, parseRepoInput } from './lib/github'
+import { chooseInitialPath, fetchBranches, fetchFile, fetchRepo, fetchTree, orderBranches, parseRepoInput } from './lib/github'
 import { isSkippedPath, isSourcePath } from './lib/languages'
 import { extractSymbols } from './lib/symbols'
-import { loadLastRepo, loadNotes, loadSettings, saveLastRepo, saveNotes, saveSettings } from './lib/storage'
-import type { Annotation, FileSymbols, RepoMeta, Settings, TreeEntry } from './types'
+import { loadLastRepo, loadNotes, loadReadPaths, loadSettings, saveLastRepo, saveNotes, saveReadPaths, saveSettings } from './lib/storage'
+import type { Annotation, FileSymbols, RepoMeta, Settings, TreeEntry, WorkspaceView } from './types'
 
 const INDEX_LIMIT = 28
 
@@ -26,12 +26,15 @@ export function useWorkspace() {
   const [loadingRepo, setLoadingRepo] = useState(false)
   const [loadingFile, setLoadingFile] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [view, setView] = useState<'code' | 'flow'>('code')
+  const [view, setView] = useState<WorkspaceView>('code')
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [focus, setFocus] = useState<{ path: string; line: number; tick: number } | null>(null)
   const [indexing, setIndexing] = useState(false)
   const [indexProgress, setIndexProgress] = useState<{ done: number; total: number } | null>(null)
   const [archivePath, setArchivePath] = useState<string | null>(null)
+  const [readPaths, setReadPaths] = useState<Set<string>>(new Set())
+  const [branches, setBranches] = useState<string[]>([])
+  const [switchingBranch, setSwitchingBranch] = useState(false)
 
   const filesRef = useRef(files)
   filesRef.current = files
@@ -42,10 +45,28 @@ export function useWorkspace() {
   const notesRepo = useRef<string | null>(null)
   const symbolCache = useRef(new Map<string, { size: number; symbols: FileSymbols }>())
   const indexRun = useRef(0)
+  const branchRun = useRef(0)
   const focusTick = useRef(0)
   const archiveSignature = useRef('')
   const settingsRef = useRef(settings)
   settingsRef.current = settings
+
+  useEffect(() => {
+    const current = repoRef.current
+    if (!current) return
+    let cancel = false
+    void fetchBranches(current.owner, current.name, settingsRef.current.githubToken)
+      .then((names) => {
+        if (cancel) return
+        setBranches(orderBranches(names, current.branch, current.defaultBranch))
+      })
+      .catch(() => {
+        if (!cancel) setBranches(orderBranches([], current.branch, current.defaultBranch))
+      })
+    return () => {
+      cancel = true
+    }
+  }, [repo?.owner, repo?.name, settings.githubToken])
 
   const setSettings = useCallback((next: Settings) => {
     setSettingsState(next)
@@ -106,6 +127,7 @@ export function useWorkspace() {
     if (!currentRepo) return null
     try {
       const text = await fetchFile(currentRepo.owner, currentRepo.name, currentRepo.branch, path, settingsRef.current.githubToken)
+      if (repoRef.current?.branch !== currentRepo.branch || repoRef.current.owner !== currentRepo.owner) return null
       setFiles((current) => {
         if (current.has(path)) return current
         const next = new Map(current)
@@ -159,6 +181,7 @@ export function useWorkspace() {
     }
     setLoadingRepo(true)
     setError(null)
+    setBranches([])
     setIndexProgress(null)
     indexRun.current += 1
     try {
@@ -189,6 +212,7 @@ export function useWorkspace() {
         }
       }
       setRepo(nextRepo)
+      setReadPaths(loadReadPaths(nextRepo))
       setEntries(tree.entries)
       setTruncated(tree.truncated)
       setFiles(new Map())
@@ -214,11 +238,50 @@ export function useWorkspace() {
     }
   }, [persistArchive, settings.githubToken])
 
-  const indexSources = useCallback(async () => {
+  const switchBranch = useCallback(async (branch: string) => {
+    const current = repoRef.current
+    if (!current || !branch || branch === current.branch || switchingBranch) return
+    const run = ++branchRun.current
+    setSwitchingBranch(true)
+    setError(null)
+    indexRun.current += 1
+    setIndexing(false)
+    try {
+      const tree = await fetchTree(current.owner, current.name, branch, settingsRef.current.githubToken)
+      if (branchRun.current !== run) return
+      const blobs = tree.entries.filter((entry) => entry.type === 'blob').map((entry) => entry.path)
+      const nextPath = openPath && blobs.includes(openPath) ? openPath : chooseInitialPath(blobs)
+      symbolCache.current.clear()
+      setRepo({ ...current, branch })
+      setEntries(tree.entries)
+      setTruncated(tree.truncated)
+      setFiles(new Map())
+      setOpenPath(nextPath)
+      setFocus(null)
+      setIndexProgress(null)
+      if (nextPath) {
+        setLoadingFile(true)
+        try {
+          const text = await fetchFile(current.owner, current.name, branch, nextPath, settingsRef.current.githubToken)
+          if (branchRun.current !== run) return
+          setFiles(new Map([[nextPath, text]]))
+        } finally {
+          setLoadingFile(false)
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open that branch.')
+    } finally {
+      setSwitchingBranch(false)
+    }
+  }, [openPath, switchingBranch])
+
+  const indexSources = useCallback(async (scope: 'near' | 'repo' = 'near') => {
     const currentRepo = repoRef.current
     if (!currentRepo || indexing) return
     const run = ++indexRun.current
     const dir = openPath ? openPath.split('/').slice(0, -1).join('/') : ''
+    const limit = scope === 'repo' ? 80 : INDEX_LIMIT
     const ranked = entries
       .filter((entry) => (
         entry.type === 'blob' &&
@@ -229,11 +292,12 @@ export function useWorkspace() {
         !filesRef.current.has(entry.path)
       ))
       .sort((a, b) => {
+        if (scope === 'repo') return a.path < b.path ? -1 : a.path > b.path ? 1 : 0
         const aNear = dir && a.path.startsWith(`${dir}/`) ? 0 : 1
         const bNear = dir && b.path.startsWith(`${dir}/`) ? 0 : 1
         return aNear - bNear || a.size - b.size
       })
-      .slice(0, INDEX_LIMIT)
+      .slice(0, limit)
 
     if (ranked.length === 0) {
       setIndexProgress({ done: filesRef.current.size, total: filesRef.current.size })
@@ -285,6 +349,7 @@ export function useWorkspace() {
         note: '',
         messages: [],
         panel: 'note',
+        color: 'white',
         createdAt: Date.now(),
         updatedAt: Date.now(),
       }
@@ -301,6 +366,18 @@ export function useWorkspace() {
     setAnnotations((current) => current.filter((note) => note.id !== id))
   }, [])
 
+  const toggleRead = useCallback((path: string) => {
+    const current = repoRef.current
+    if (!current) return
+    setReadPaths((previous) => {
+      const next = new Set(previous)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      saveReadPaths(current, next)
+      return next
+    })
+  }, [])
+
   const closeRepo = useCallback(() => {
     const previous = repoRef.current
     if (previous && notesRepo.current === `${previous.owner}/${previous.name}`) {
@@ -315,6 +392,9 @@ export function useWorkspace() {
     setOpenPath(null)
     setFiles(new Map())
     setAnnotations([])
+    setReadPaths(new Set())
+    setBranches([])
+    setSwitchingBranch(false)
     setError(null)
     setView('code')
     setFocus(null)
@@ -346,10 +426,15 @@ export function useWorkspace() {
     revealLine,
     readSource,
     loadRepository,
+    branches,
+    switchingBranch,
+    switchBranch,
     indexSources,
     addAnnotation,
     updateAnnotation,
     deleteAnnotation,
+    readPaths,
+    toggleRead,
     closeRepo,
     archivePath,
   }

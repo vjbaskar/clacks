@@ -1,0 +1,96 @@
+repository: vjbaskar/scint
+owner: vjbaskar
+name: scint
+branch: main
+url: https://github.com/vjbaskar/scint
+updated: 2026-12-18T14:15:16.498Z
+notes:
+  - id: 57cd2e09-ee8f-4b27-944c-95c113223e1b
+    path: bin/hvg.py
+    startLine: 32
+    endLine: 32
+    created: 2026-12-18T13:13:46.277Z
+    updated: 2026-12-18T13:14:10.661Z
+    comment: ""
+    discussion:
+      - role: user
+        content: What does this functools.partial do?
+      - role: assistant
+        content: |-
+          This `functools.partial` call creates a new function that is a partially applied version of `hvg_mod.clean_batches`, fixing the `min_cells` parameter to `min_cells_per_batch`. The `functools.partial` function allows you to create a new callable that has the same behavior as `hvg_mod.clean_batches`, but with `min_cells` already set to `min_cells_per_batch`.
+
+          Here's a breakdown of what happens:
+
+          - `hvg_mod.clean_batches` is the original function.
+          - `min_cells_per_batch` is the value that will be fixed for the `min_cells` parameter.
+          - `functools.partial(hvg_mod.clean_batches, min_cells=min_cells_per_batch)` returns a new function that behaves like `hvg_mod.clean_batches`, but with `min_cells` already set to `min_cells_per_batch`.
+
+          This new function is then stored in the `patched` variable.
+
+          The purpose of this is to override the default `min_cells` value used by `hvg_mod.clean_batches` when it is called within the context of the `mock.patch` block. This is necessary because `select_hvg` (which calls `clean_batches`) hardcodes `min_cells=1000`, but you want to use a different value (`min_cells_per_batch`).
+
+          This partial function is then used in a `mock.patch` context manager to temporarily replace the original `hvg_mod.clean_batches` function with this new function during the execution of `sp.pp.select_hvg`.
+  - id: 8ab66016-9d77-41e4-855c-7d48656eac94
+    path: bin/hvg.py
+    startLine: 31
+    endLine: 34
+    created: 2026-12-18T13:47:39.639Z
+    updated: 2026-12-18T13:47:46.452Z
+    comment: Interesting piece of code to learn
+    discussion: []
+  - id: e3ab1501-eda3-401e-9547-df429c515281
+    path: bin/integrate.py
+    startLine: 34
+    endLine: 34
+    created: 2026-12-18T13:51:45.121Z
+    updated: 2026-12-18T14:01:17.146Z
+    comment: unintegrated is PCA
+    color: white
+    discussion:
+      - role: user
+        content: The if elif looks very inelegant and hard to expand. What is the alternative
+      - role: assistant
+        content: |-
+          The code snippet you provided is part of a function that integrates data using different methods. The `if-elif` structure is used to determine which integration method to apply based on the `method` parameter. Here's a breakdown of what the snippet does:
+
+          1. The variable `m` is assigned the value of the `method` parameter.
+          2. If `m` is `"unintegrated"`, the code proceeds to call `sc.pp.neighbors(adata, use_rep="X_pca")`. This function computes the neighborhood graph using the PCA representation of the data.
+
+          The `if-elif` structure is not particularly inelegant or hard to expand; it's a common way to handle multiple conditions. However, if you want to add more methods in the future, you can simply add more `elif` clauses.
+
+          For example, if you wanted to add a new method called `"custom"`, you could add another `elif` clause like this:
+
+          ```python
+          elif m == "custom":
+              # Add custom integration code here
+              sc.pp.neighbors(adata, use_rep="custom_representation")
+          ```
+
+          This approach keeps the code organized and easy to understand, especially if you have a limited number of methods. If you have many methods, you might consider using a dictionary to map method names to functions, which can make the code more modular and easier to maintain.
+  - id: fbc158e5-446c-4609-b390-4af353783dbe
+    path: bin/integrate.py
+    startLine: 52
+    endLine: 52
+    created: 2026-12-18T14:11:53.798Z
+    updated: 2026-12-18T14:12:09.167Z
+    comment: Check if this is enough or copy adata and delete adata.X and adata.layers
+    color: red
+    discussion: []
+  - id: fe77fd68-ebd4-44a7-8167-9def548b9a07
+    path: bin/merge.py
+    startLine: 25
+    endLine: 25
+    created: 2026-12-18T14:13:10.094Z
+    updated: 2026-12-18T14:13:26.419Z
+    comment: Interesting. adata.layers.clear() is a command!
+    color: yellow
+    discussion: []
+  - id: da58aceb-c766-4ece-8749-9ac04c9f1b90
+    path: bin/pca.py
+    startLine: 19
+    endLine: 19
+    created: 2026-12-18T14:15:05.457Z
+    updated: 2026-12-18T14:15:15.994Z
+    comment: Why scale here - Do we need this?
+    color: red
+    discussion: []

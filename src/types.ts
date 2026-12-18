@@ -58,6 +58,14 @@ export type ChatMessage = {
   content: string
 }
 
+export const NOTE_COLORS = ['white', 'yellow', 'green', 'red', 'blue'] as const
+
+export type NoteColor = (typeof NOTE_COLORS)[number]
+
+export function asNoteColor(value: unknown): NoteColor {
+  return typeof value === 'string' && (NOTE_COLORS as readonly string[]).includes(value) ? value as NoteColor : 'white'
+}
+
 export type Annotation = {
   id: string
   path: string
@@ -66,6 +74,7 @@ export type Annotation = {
   note: string
   messages: ChatMessage[]
   panel: 'note' | 'chat'
+  color: NoteColor
   createdAt: number
   updatedAt: number
 }
@@ -74,6 +83,8 @@ export type Settings = {
   githubToken: string
   model: string
 }
+
+export type WorkspaceView = 'code' | 'flow' | 'map'
 
 export type LineRange = {
   start: number

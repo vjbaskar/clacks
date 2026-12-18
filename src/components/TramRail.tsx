@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { LINE_H, RAIL_PAD, placeCards } from '../lib/layout'
-import { RAIL_WIDTH_MAX, RAIL_WIDTH_MIN, RAIL_WIDTH_STEP } from '../lib/storage'
+import { RAIL_WIDTH_MIN, RAIL_WIDTH_STEP } from '../lib/storage'
 import { streamChat } from '../lib/ollama'
 import { passageContext } from '../lib/prompt'
-import type { Annotation, LineRange } from '../types'
+import { NOTE_COLORS, type Annotation, type LineRange } from '../types'
 
 const CARD_GAP = 14
 
@@ -24,6 +24,7 @@ type TramRailProps = {
   scrollRef: RefObject<HTMLDivElement | null>
   onScroll: () => void
   width: number
+  maxWidth: number
   onWidth: (width: number) => void
 }
 
@@ -44,6 +45,7 @@ export function TramRail({
   scrollRef,
   onScroll,
   width,
+  maxWidth,
   onWidth,
 }: TramRailProps) {
   const [heights, setHeights] = useState<Record<string, number>>({})
@@ -112,8 +114,8 @@ export function TramRail({
           <button
             type="button"
             aria-label="Increase notes width"
-            title="Increase width"
-            disabled={width >= RAIL_WIDTH_MAX}
+            title={width >= maxWidth ? 'This is as wide as the window allows' : 'Increase width'}
+            disabled={width >= maxWidth}
             onClick={() => onWidth(width + RAIL_WIDTH_STEP)}
           >
             +
@@ -229,7 +231,7 @@ function NoteCard({
     <article
       id={`note-${note.id}`}
       ref={ref}
-      className={active ? 'note-card is-active' : 'note-card'}
+      className={['note-card', `is-${note.color}`, active ? 'is-active' : ''].filter(Boolean).join(' ')}
       style={{ top }}
       onMouseDown={() => onFocus(note.id)}
     >
@@ -266,7 +268,21 @@ function NoteCard({
         </button>
       </div>
       {note.panel === 'note' ? (
-        <textarea
+        <>
+          <div className="note-colors" role="group" aria-label="Comment color">
+            {NOTE_COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                className={`swatch is-${color}`}
+                aria-label={color === 'white' ? 'White' : color[0].toUpperCase() + color.slice(1)}
+                aria-pressed={note.color === color}
+                title={color === 'white' ? 'White' : color[0].toUpperCase() + color.slice(1)}
+                onClick={() => onUpdate(note.id, (current) => ({ ...current, color }))}
+              />
+            ))}
+          </div>
+          <textarea
           value={note.note}
           placeholder="How this passage works…"
           aria-label="Comment on how this code works"
@@ -275,6 +291,7 @@ function NoteCard({
             onUpdate(note.id, (current) => ({ ...current, note: value }))
           }}
         />
+        </>
       ) : (
         <AiChat note={note} source={source} path={path} model={model} onUpdate={onUpdate} />
       )}

@@ -13,6 +13,7 @@ const note: Annotation = {
     { role: 'assistant', content: 'It shows the install command: npm install dotenv' },
   ],
   panel: 'note',
+  color: 'yellow',
   createdAt: Date.parse('2026-12-18T10:30:00.000Z'),
   updatedAt: Date.parse('2026-12-18T10:46:00.000Z'),
 }
@@ -28,6 +29,14 @@ describe('note archives', () => {
     const restored = annotationsFromArchive(parseArchive(yaml))
     expect(yaml).toContain('repository: motdotla/dotenv')
     expect(yaml).toContain('How does this passage work?')
+    expect(yaml).toContain('color: yellow')
     expect(restored).toEqual([note])
+  })
+
+  it('keeps older notes white when they have no color', () => {
+    const yaml = archiveToYaml(toArchive({ owner: 'motdotla', name: 'dotenv', branch: 'master' }, [note]))
+    const bare = yaml.replace('\n    color: yellow', '')
+    const restored = annotationsFromArchive(parseArchive(bare))
+    expect(restored[0]?.color).toBe('white')
   })
 })

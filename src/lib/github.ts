@@ -125,6 +125,29 @@ export async function fetchFile(
   return response.text()
 }
 
+export function orderBranches(names: string[], current: string, defaultBranch: string): string[] {
+  const known = new Set(names.filter((name) => name))
+  if (current) known.add(current)
+  const sorted = [...known].sort((a, b) => a.localeCompare(b))
+  const lead = [defaultBranch, current].filter((name, index, all) => name && known.has(name) && all.indexOf(name) === index)
+  return [...lead, ...sorted.filter((name) => !lead.includes(name))]
+}
+
+export async function fetchBranches(owner: string, name: string, token: string): Promise<string[]> {
+  const names: string[] = []
+  for (let page = 1; page <= 5; page += 1) {
+    const data = await githubJson<{ name?: string }[]>(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/branches?per_page=100&page=${page}`,
+      token,
+    )
+    for (const item of data) {
+      if (item.name) names.push(item.name)
+    }
+    if (data.length < 100) break
+  }
+  return names
+}
+
 export function chooseInitialPath(paths: string[], hinted?: string): string | null {
   if (hinted && paths.includes(hinted)) return hinted
   const readme = paths.find((path) => /(^|\/)readme(\.[^/]+)?$/i.test(path) && !path.includes('/'))

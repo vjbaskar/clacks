@@ -1,20 +1,23 @@
-import type { RepoMeta } from '../types'
+import type { RepoMeta, WorkspaceView } from '../types'
 
 type TopBarProps = {
   repo: RepoMeta
-  view: 'code' | 'flow'
+  view: WorkspaceView
   fileCount: number
   noteCount: number
   treeOpen: boolean
-  onView: (view: 'code' | 'flow') => void
+  onView: (view: WorkspaceView) => void
   onTree: () => void
   archivePath: string | null
+  branches: string[]
+  branchBusy: boolean
+  onBranch: (branch: string) => void
   onLibrary: () => void
   onSettings: () => void
   onClose: () => void
 }
 
-export function TopBar({ repo, view, fileCount, noteCount, treeOpen, archivePath, onView, onTree, onLibrary, onSettings, onClose }: TopBarProps) {
+export function TopBar({ repo, view, fileCount, noteCount, treeOpen, archivePath, branches, branchBusy, onBranch, onView, onTree, onLibrary, onSettings, onClose }: TopBarProps) {
   return (
     <header className="topbar">
       <button className="brand" type="button" onClick={onClose}>
@@ -28,7 +31,19 @@ export function TopBar({ repo, view, fileCount, noteCount, treeOpen, archivePath
         <span>{repo.owner}</span>
         <span className="slash">/</span>
         <strong>{repo.name}</strong>
-        <em>{repo.branch}</em>
+        <label className="branch-picker">
+          <span className="sr">Branch</span>
+          <select
+            aria-label="Branch"
+            value={repo.branch}
+            disabled={branchBusy}
+            onChange={(event) => onBranch(event.target.value)}
+          >
+            {(branches.length > 0 ? branches : [repo.branch]).map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </label>
       </div>
       <p className="repo-stats">
         {fileCount} {fileCount === 1 ? 'file' : 'files'}
@@ -41,6 +56,9 @@ export function TopBar({ repo, view, fileCount, noteCount, treeOpen, archivePath
         </button>
         <button type="button" role="tab" aria-selected={view === 'flow'} onClick={() => onView('flow')}>
           Flowchart
+        </button>
+        <button type="button" role="tab" aria-selected={view === 'map'} onClick={() => onView('map')}>
+          Repo map
         </button>
       </div>
       <button className="text-button" type="button" onClick={onLibrary}>Load existing</button>

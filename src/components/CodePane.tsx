@@ -11,12 +11,13 @@ type CodePaneProps = {
   source: string | undefined
   loading: boolean
   selection: LineRange | null
-  activeRange: LineRange | null
+  activeRange: (LineRange & { color: string }) | null
   focus: { path: string; line: number; tick: number } | null
   extraBottom: number
   scrollerRef: RefObject<HTMLDivElement | null>
   onScroll: () => void
   onSelect: (range: LineRange) => void
+  onCommit: (range: LineRange) => void
   onHoverLine: (line: number | null) => void
   onFollow: (line: number, name: string) => void
 }
@@ -32,12 +33,14 @@ export function CodePane({
   scrollerRef,
   onScroll,
   onSelect,
+  onCommit,
   onHoverLine,
   onFollow,
 }: CodePaneProps) {
   const scroller = scrollerRef
   const anchor = useRef<number | null>(null)
   const dragging = useRef(false)
+  const rangeRef = useRef<LineRange | null>(null)
   const [armed, setArmed] = useState(false)
   const language = highlightLanguage(path)
   const binary = Boolean(source?.includes('\u0000'))
@@ -53,7 +56,10 @@ export function CodePane({
 
   useEffect(() => {
     const end = () => {
+      const range = rangeRef.current
+      const wasDragging = dragging.current
       dragging.current = false
+      if (wasDragging && range && range.start !== range.end) onCommit(range)
     }
     const arm = (event: KeyboardEvent) => setArmed(event.ctrlKey || event.metaKey)
     const disarm = (event: KeyboardEvent) => setArmed(event.ctrlKey || event.metaKey)
@@ -68,7 +74,7 @@ export function CodePane({
       window.removeEventListener('keyup', disarm)
       window.removeEventListener('blur', blur)
     }
-  }, [])
+  }, [onCommit])
 
   useEffect(() => {
     const node = scroller.current
@@ -90,12 +96,10 @@ export function CodePane({
 
   const begin = (line: number, shift: boolean) => {
     dragging.current = true
-    if (shift && anchor.current != null) {
-      onSelect(span(anchor.current, line))
-      return
-    }
-    anchor.current = line
-    onSelect({ start: line, end: line })
+    const range = shift && anchor.current != null ? span(anchor.current, line) : { start: line, end: line }
+    if (!(shift && anchor.current != null)) anchor.current = line
+    rangeRef.current = range
+    onSelect(range)
   }
 
   return (
@@ -123,6 +127,7 @@ export function CodePane({
               const line = index + 1
               const selected = selection != null && line >= selection.start && line <= selection.end
               const active = activeRange != null && line >= activeRange.start && line <= activeRange.end
+              const commentColor = active ? activeRange.color : ''
               const flashed = focus?.path === path && focus.line === line
               return (
                 <div
@@ -131,13 +136,17 @@ export function CodePane({
                   className={[
                     'code-row',
                     selected ? 'is-selected' : '',
-                    active ? 'is-active' : '',
+                    active ? `is-active is-${commentColor}` : '',
                     flashed ? 'is-flash' : '',
                   ].filter(Boolean).join(' ')}
                   style={{ height: LINE_H }}
                   onMouseEnter={() => {
                     onHoverLine(line)
-                    if (dragging.current && anchor.current != null) onSelect(span(anchor.current, line))
+                    if (dragging.current && anchor.current != null) {
+                      const range = span(anchor.current, line)
+                      rangeRef.current = range
+                      onSelect(range)
+                    }
                   }}
                   onMouseDown={(event) => followClick(event, line)}
                   onContextMenu={(event) => {

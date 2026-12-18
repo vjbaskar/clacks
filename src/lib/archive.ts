@@ -1,5 +1,5 @@
 import { parse, stringify } from 'yaml'
-import type { Annotation, ChatMessage, RepoMeta } from '../types'
+import { asNoteColor, type Annotation, type ChatMessage, type NoteColor, type RepoMeta } from '../types'
 
 export type ArchiveNote = {
   id: string
@@ -9,6 +9,7 @@ export type ArchiveNote = {
   created: string
   updated: string
   comment: string
+  color: NoteColor
   discussion: ChatMessage[]
 }
 
@@ -52,6 +53,7 @@ export function notesSignature(notes: Annotation[]): string {
     note: note.note,
     messages: note.messages,
     panel: note.panel,
+    color: note.color,
     updatedAt: note.updatedAt,
   })))
 }
@@ -76,6 +78,7 @@ export function toArchive(
       created: new Date(note.createdAt).toISOString(),
       updated: new Date(note.updatedAt).toISOString(),
       comment: note.note,
+      color: note.color,
       discussion: note.messages,
     })),
   }
@@ -110,6 +113,7 @@ export function annotationsFromArchive(archive: NoteArchive): Annotation[] {
     note: note.comment,
     messages: note.discussion,
     panel: note.discussion.length > 0 && !note.comment.trim() ? 'chat' as const : 'note' as const,
+    color: note.color,
     createdAt: Date.parse(note.created) || Date.now(),
     updatedAt: Date.parse(note.updated) || Date.now(),
   }))
@@ -203,6 +207,7 @@ function normalizeNote(value: unknown): ArchiveNote[] {
     created: asIso(note.created),
     updated: asIso(note.updated),
     comment: typeof note.comment === 'string' ? note.comment : '',
+    color: asNoteColor(note.color),
     discussion,
   }]
 }

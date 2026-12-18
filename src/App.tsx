@@ -3,6 +3,7 @@ import { CodePane } from './components/CodePane'
 import { FileTree } from './components/FileTree'
 import { annotationsFromArchive, fetchArchive } from './lib/archive'
 import { FlowView } from './components/FlowView'
+import { RepoMap } from './components/RepoMap'
 import { Library } from './components/Library'
 import { SettingsDialog } from './components/SettingsDialog'
 import { TopBar } from './components/TopBar'
@@ -11,7 +12,7 @@ import { Welcome } from './components/Welcome'
 import { LINE_H, RAIL_PAD } from './lib/layout'
 import { isSkippedPath, isSourcePath, isTextPath } from './lib/languages'
 import { followName, type Place } from './lib/navigate'
-import { clampRailWidth, loadRailWidth, saveRailWidth } from './lib/storage'
+import { clampRailWidth, loadRailWidth, railWidthLimit, saveRailWidth } from './lib/storage'
 import { extractSymbols } from './lib/symbols'
 import type { LineRange } from './types'
 import { useWorkspace } from './useWorkspace'
@@ -25,7 +26,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [railHeight, setRailHeight] = useState(0)
-  const [railWidth, setRailWidthState] = useState(loadRailWidth)
+  const [railLimit, setRailLimit] = useState(() => railWidthLimit(window.innerWidth))
+  const [railWidth, setRailWidthState] = useState(() => Math.min(loadRailWidth(), railWidthLimit(window.innerWidth)))
   const [trail, setTrail] = useState<Place[]>([])
   const [jumpNote, setJumpNote] = useState<string | null>(null)
   const codeScroll = useRef<HTMLDivElement>(null)
@@ -94,18 +96,28 @@ export function App() {
   }, [])
 
   const setRailWidth = useCallback((width: number) => {
-    const next = clampRailWidth(width)
+    const next = clampRailWidth(width, railLimit)
     setRailWidthState(next)
     saveRailWidth(next)
+  }, [railLimit])
+
+  useEffect(() => {
+    const apply = () => {
+      const limit = railWidthLimit(window.innerWidth)
+      setRailLimit(limit)
+      setRailWidthState((current) => Math.min(current, limit))
+    }
+    window.addEventListener('resize', apply)
+    return () => window.removeEventListener('resize', apply)
   }, [])
 
   useEffect(() => {
-    if (view !== 'flow' || !repo) return
-    const key = `${repo.owner}/${repo.name}`
+    if ((view !== 'flow' && view !== 'map') || !repo || workspace.indexing) return
+    const key = `${repo.owner}/${repo.name}:${repo.branch}:${view}`
     if (autoIndex.current === key) return
     autoIndex.current = key
-    void indexSources()
-  }, [view, repo, indexSources])
+    void indexSources(view === 'map' ? 'repo' : 'near')
+  }, [view, repo, indexSources, workspace.indexing])
 
   const syncScroll = (from: HTMLDivElement | null, to: HTMLDivElement | null) => {
     if (!from || !to || lock.current) return
@@ -206,9 +218,12 @@ export function App() {
         archivePath={workspace.archivePath}
         onView={(next) => {
           if (next === 'flow') openFlow()
-          else setView('code')
+          else setView(next)
         }}
         onTree={() => setTreeOpen((open) => !open)}
+        branches={workspace.branches}
+        branchBusy={workspace.switchingBranch}
+        onBranch={(branch) => void workspace.switchBranch(branch)}
         onLibrary={() => setLibraryOpen(true)}
         onSettings={() => setSettingsOpen(true)}
         onClose={workspace.closeRepo}
@@ -218,14 +233,29 @@ export function App() {
           entries={entries}
           openPath={openPath}
           notes={noteCounts}
+          readPaths={workspace.readPaths}
           truncated={workspace.truncated}
           mobileOpen={treeOpen}
           onOpen={(path) => {
             selectFile(path)
             setTreeOpen(false)
           }}
+          onToggleRead={workspace.toggleRead}
         />
-        {view === 'flow' ? (
+        {view === 'map' ? (
+          <RepoMap
+            index={indexed}
+            files={fileSet}
+            notes={annotations}
+            indexing={workspace.indexing}
+            progress={workspace.indexProgress}
+            sourceCount={entries.filter((entry) => entry.type === 'blob' && isSourcePath(entry.path) && !isSkippedPath(entry.path)).length}
+            onOpen={revealLine}
+            onIndex={() => void indexSources('repo')}
+            readPaths={workspace.readPaths}
+            onToggleRead={workspace.toggleRead}
+          />
+        ) : view === 'flow' ? (
           <FlowView
             path={openPath}
             file={symbols}
@@ -235,7 +265,10 @@ export function App() {
             progress={workspace.indexProgress}
             indexedCount={indexed.size}
             onOpen={revealLine}
-            onIndex={() => void indexSources()}
+            onIndex={() => void indexSources('near')}
+            onWholeRepo={() => setView('map')}
+            readPaths={workspace.readPaths}
+            onToggleRead={workspace.toggleRead}
           />
         ) : (
           <div className="stage" style={{ '--rail-width': `${railWidth}px` } as CSSProperties}>
@@ -245,12 +278,17 @@ export function App() {
                 source={source}
                 loading={workspace.loadingFile}
                 selection={selection}
-                activeRange={activeRange ? { start: activeRange.startLine, end: activeRange.endLine } : null}
+                activeRange={activeRange ? { start: activeRange.startLine, end: activeRange.endLine, color: activeRange.color } : null}
                 focus={focus}
                 extraBottom={extraBottom}
                 scrollerRef={codeScroll}
                 onScroll={() => syncScroll(codeScroll.current, railScroll.current)}
                 onSelect={setSelection}
+                onCommit={(range) => {
+                  const id = workspace.addAnnotation(openPath, range.start, range.end)
+                  setActiveNote(id)
+                  setSelection(null)
+                }}
                 onHoverLine={setHoverLine}
                 onFollow={(line, name) => void follow(line, name)}
               />
@@ -279,9 +317,13 @@ export function App() {
                   workspace.deleteAnnotation(id)
                   setActiveNote((current) => (current === id ? null : current))
                 }}
-                onFocus={setActiveNote}
+                onFocus={(id) => {
+                  setActiveNote(id)
+                  setSelection(null)
+                }}
                 onHeight={onRailHeight}
                 width={railWidth}
+                maxWidth={railLimit}
                 onWidth={setRailWidth}
               />
             )}

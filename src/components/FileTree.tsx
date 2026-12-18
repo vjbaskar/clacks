@@ -7,12 +7,14 @@ type FileTreeProps = {
   entries: TreeEntry[]
   openPath: string | null
   notes: Map<string, number>
+  readPaths: Set<string>
   truncated: boolean
   mobileOpen: boolean
   onOpen: (path: string) => void
+  onToggleRead: (path: string) => void
 }
 
-export function FileTree({ entries, openPath, notes, truncated, mobileOpen, onOpen }: FileTreeProps) {
+export function FileTree({ entries, openPath, notes, readPaths, truncated, mobileOpen, onOpen, onToggleRead }: FileTreeProps) {
   const tree = useMemo(() => buildTree(entries), [entries])
   const [query, setQuery] = useState('')
   const [opened, setOpened] = useState<Set<string>>(new Set())
@@ -44,15 +46,17 @@ export function FileTree({ entries, openPath, notes, truncated, mobileOpen, onOp
               .filter((entry) => entry.type === 'blob' && entry.path.toLowerCase().includes(needle))
               .slice(0, 80)
               .map((entry) => (
-                <button
+                <FileRow
                   key={entry.path}
-                  type="button"
-                  className={entry.path === openPath ? 'tree-file is-open' : 'tree-file'}
-                  onClick={() => onOpen(entry.path)}
-                >
-                  <span>{entry.path}</span>
-                  {notes.has(entry.path) && <i>{notes.get(entry.path)}</i>}
-                </button>
+                  file={entry}
+                  depth={0}
+                  openPath={openPath}
+                  notes={notes}
+                  read={readPaths.has(entry.path)}
+                  showPath
+                  onOpen={onOpen}
+                  onToggleRead={onToggleRead}
+                />
               ))
           : tree.dirs.map((dir) => (
               <Folder
@@ -62,6 +66,8 @@ export function FileTree({ entries, openPath, notes, truncated, mobileOpen, onOp
                 opened={opened}
                 openPath={openPath}
                 notes={notes}
+                readPaths={readPaths}
+                onToggleRead={onToggleRead}
                 onToggle={(path) => {
                   setOpened((current) => {
                     const next = new Set(current)
@@ -74,7 +80,16 @@ export function FileTree({ entries, openPath, notes, truncated, mobileOpen, onOp
               />
             ))}
         {!needle && tree.files.map((file) => (
-          <FileRow key={file.path} file={file} depth={0} openPath={openPath} notes={notes} onOpen={onOpen} />
+          <FileRow
+            key={file.path}
+            file={file}
+            depth={0}
+            openPath={openPath}
+            notes={notes}
+            read={readPaths.has(file.path)}
+            onOpen={onOpen}
+            onToggleRead={onToggleRead}
+          />
         ))}
         {truncated && <p className="tree-note">GitHub returned a partial tree for this repository.</p>}
       </div>
@@ -88,6 +103,8 @@ function Folder({
   opened,
   openPath,
   notes,
+  readPaths,
+  onToggleRead,
   onToggle,
   onOpen,
 }: {
@@ -96,6 +113,8 @@ function Folder({
   opened: Set<string>
   openPath: string | null
   notes: Map<string, number>
+  readPaths: Set<string>
+  onToggleRead: (path: string) => void
   onToggle: (path: string) => void
   onOpen: (path: string) => void
 }) {
@@ -122,12 +141,23 @@ function Folder({
               opened={opened}
               openPath={openPath}
               notes={notes}
+              readPaths={readPaths}
+              onToggleRead={onToggleRead}
               onToggle={onToggle}
               onOpen={onOpen}
             />
           ))}
           {dir.files.map((file) => (
-            <FileRow key={file.path} file={file} depth={depth + 1} openPath={openPath} notes={notes} onOpen={onOpen} />
+            <FileRow
+              key={file.path}
+              file={file}
+              depth={depth + 1}
+              openPath={openPath}
+              notes={notes}
+              read={readPaths.has(file.path)}
+              onOpen={onOpen}
+              onToggleRead={onToggleRead}
+            />
           ))}
         </>
       )}
@@ -140,23 +170,39 @@ function FileRow({
   depth,
   openPath,
   notes,
+  read,
+  showPath = false,
   onOpen,
+  onToggleRead,
 }: {
   file: TreeEntry
   depth: number
   openPath: string | null
   notes: Map<string, number>
+  read: boolean
+  showPath?: boolean
   onOpen: (path: string) => void
+  onToggleRead: (path: string) => void
 }) {
   return (
-    <button
-      type="button"
-      className={file.path === openPath ? 'tree-file is-open' : 'tree-file'}
-      style={{ paddingLeft: 28 + depth * 14 }}
-      onClick={() => onOpen(file.path)}
-    >
-      <span>{fileName(file.path)}</span>
-      {notes.has(file.path) && <i>{notes.get(file.path)}</i>}
-    </button>
+    <div className="tree-file-row" style={{ paddingLeft: 12 + depth * 14 }}>
+      <button
+        type="button"
+        className={file.path === openPath ? 'tree-file is-open' : 'tree-file'}
+        onClick={() => onOpen(file.path)}
+      >
+        <span>{showPath ? file.path : fileName(file.path)}</span>
+        {notes.has(file.path) && <i>{notes.get(file.path)}</i>}
+      </button>
+      <button
+        type="button"
+        className={read ? 'mark-read is-read' : 'mark-read'}
+        aria-pressed={read}
+        title={read ? 'Marked as read. Click to clear it.' : 'Mark as read'}
+        onClick={() => onToggleRead(file.path)}
+      >
+        {read ? 'Read' : 'Mark read'}
+      </button>
+    </div>
   )
 }
