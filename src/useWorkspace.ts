@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  annotationsFromArchive,
+  archiveFileName,
+  fetchArchiveIfPresent,
+  notesSignature,
+  saveNoteArchive,
+  substantiveNotes,
+} from './lib/archive'
+import { chooseInitialPath, fetchFile, fetchRepo, fetchTree, parseRepoInput } from './lib/github'
+import { isSkippedPath, isSourcePath } from './lib/languages'
+import { extractSymbols } from './lib/symbols'
+import { loadLastRepo, loadNotes, loadSettings, saveLastRepo, saveNotes, saveSettings } from './lib/storage'
+import type { Annotation, FileSymbols, RepoMeta, Settings, TreeEntry } from './types'
+
+const INDEX_LIMIT = 28
+
+export function useWorkspace() {
+  const [settings, setSettingsState] = useState<Settings>(() => loadSettings())
+  const [draftUrl, setDraftUrl] = useState(() => loadLastRepo())
+  const [repo, setRepo] = useState<RepoMeta | null>(null)
+  const [entries, setEntries] = useState<TreeEntry[]>([])
+  const [truncated, setTruncated] = useState(false)
+  const [openPath, setOpenPath] = useState<string | null>(null)
+  const [files, setFiles] = useState<Map<string, string>>(new Map())
+  const [loadingRepo, setLoadingRepo] = useState(false)
+  const [loadingFile, setLoadingFile] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [view, setView] = useState<'code' | 'flow'>('code')
+  const [annotations, setAnnotations] = useState<Annotation[]>([])
+  const [focus, setFocus] = useState<{ path: string; line: number; tick: number } | null>(null)
+  const [indexing, setIndexing] = useState(false)
+  const [indexProgress, setIndexProgress] = useState<{ done: number; total: number } | null>(null)
+  const [archivePath, setArchivePath] = useState<string | null>(null)
+
+  const filesRef = useRef(files)
+  filesRef.current = files
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
+  const repoRef = useRef(repo)
+  repoRef.current = repo
+  const notesRepo = useRef<string | null>(null)
+  const symbolCache = useRef(new Map<string, { size: number; symbols: FileSymbols }>())
+  const indexRun = useRef(0)
+  const focusTick = useRef(0)
+  const archiveSignature = useRef('')
+
+  const setSettings = useCallback((next: Settings) => {
+    setSettingsState(next)
+    saveSettings(next)
+  }, [])
+
+  const persistArchive = useCallback(async (meta: RepoMeta, notes: Annotation[]) => {
+    const signature = notesSignature(notes)
+    if (!substantiveNotes(notes).length || signature === archiveSignature.current) return
+    archiveSignature.current = signature
+    try {
+      const file = await saveNoteArchive(meta, notes)
+      if (repoRef.current?.owner === meta.owner && repoRef.current?.name === meta.name) setArchivePath(file)
+    } catch (err) {
+      archiveSignature.current = ''
+      setError(err instanceof Error ? err.message : 'Could not save notes to data/repositories.')
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!repo || notesRepo.current !== `${repo.owner}/${repo.name}`) return
+    const handle = window.setTimeout(() => {
+      saveNotes(repo, annotations)
+      void persistArchive(repo, annotations)
+    }, 500)
+    return () => window.clearTimeout(handle)
+  }, [annotations, repo, persistArchive])
+
+  const fileSet = useMemo(
+    () => new Set(entries.filter((entry) => entry.type === 'blob').map((entry) => entry.path)),
+    [entries],
+  )
+
+  const indexed = useMemo(() => {
+    const out = new Map<string, FileSymbols>()
+    for (const [path, source] of files) {
+      if (!isSourcePath(path)) continue
+      const cached = symbolCache.current.get(path)
+      if (cached && cached.size === source.length) {
+        out.set(path, cached.symbols)
+        continue
+      }
+      try {
+        const symbols = extractSymbols(path, source)
+        symbolCache.current.set(path, { size: source.length, symbols })
+        out.set(path, symbols)
+      } catch {
+        // One unreadable file should not blank the map.
+      }
+    }
+    return out
+  }, [files])
+
+  const ensureFile = useCallback(async (path: string) => {
+    const currentRepo = repoRef.current
+    if (!currentRepo || filesRef.current.has(path)) return
+    setLoadingFile(true)
+    setError(null)
+    try {
+      const text = await fetchFile(currentRepo.owner, currentRepo.name, currentRepo.branch, path)
+      setFiles((current) => {
+        if (current.has(path)) return current
+        const next = new Map(current)
+        next.set(path, text)
+        return next
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open that file.')
+    } finally {
+      setLoadingFile(false)
+    }
+  }, [])
+
+  const selectFile = useCallback((path: string) => {
+    setAnnotations((current) => current.filter((note) => note.note.trim() || note.messages.length > 0))
+    setOpenPath(path)
+    setFocus(null)
+    void ensureFile(path)
+  }, [ensureFile])
+
+  const revealLine = useCallback((path: string, line: number) => {
+    setAnnotations((current) => current.filter((note) => note.note.trim() || note.messages.length > 0))
+    setView('code')
+    setOpenPath(path)
+    focusTick.current += 1
+    setFocus({ path, line, tick: focusTick.current })
+    void ensureFile(path)
+  }, [ensureFile])
+
+  const loadRepository = useCallback(async (input: string, imported?: Annotation[]) => {
+    const location = parseRepoInput(input)
+    if (!location) {
+      setError('Use a GitHub URL, or owner/name.')
+      return
+    }
+    const previous = repoRef.current
+    if (previous && notesRepo.current === `${previous.owner}/${previous.name}`) {
+      saveNotes(previous, annotationsRef.current)
+      void persistArchive(previous, annotationsRef.current)
+    }
+    setLoadingRepo(true)
+    setError(null)
+    setIndexProgress(null)
+    indexRun.current += 1
+    try {
+      const meta = await fetchRepo(location.owner, location.name, settings.githubToken)
+      const branch = location.branch || meta.defaultBranch
+      const tree = await fetchTree(location.owner, location.name, branch, settings.githubToken)
+      const nextRepo = { ...meta, branch }
+      const blobs = tree.entries.filter((entry) => entry.type === 'blob').map((entry) => entry.path)
+      const initial = chooseInitialPath(blobs, location.path)
+      notesRepo.current = `${nextRepo.owner}/${nextRepo.name}`
+      symbolCache.current.clear()
+      let nextNotes = imported ?? loadNotes(nextRepo)
+      if (imported) {
+        archiveSignature.current = notesSignature(imported)
+        setArchivePath(`data/repositories/${archiveFileName(nextRepo.owner, nextRepo.name)}`)
+      } else {
+        const saved = await fetchArchiveIfPresent(archiveFileName(nextRepo.owner, nextRepo.name))
+        const savedNotes = saved ? annotationsFromArchive(saved) : []
+        const storedMax = Math.max(0, ...nextNotes.map((note) => note.updatedAt))
+        const savedMax = saved ? Date.parse(saved.updated) || 0 : 0
+        if (saved && savedMax >= storedMax) {
+          nextNotes = savedNotes
+          archiveSignature.current = notesSignature(savedNotes)
+          setArchivePath(`data/repositories/${archiveFileName(nextRepo.owner, nextRepo.name)}`)
+        } else {
+          archiveSignature.current = ''
+          setArchivePath(null)
+        }
+      }
+      setRepo(nextRepo)
+      setEntries(tree.entries)
+      setTruncated(tree.truncated)
+      setFiles(new Map())
+      setAnnotations(nextNotes)
+      setView('code')
+      setFocus(null)
+      saveLastRepo(input.trim())
+      setDraftUrl(input.trim())
+      setOpenPath(initial)
+      if (initial) {
+        setLoadingFile(true)
+        try {
+          const text = await fetchFile(nextRepo.owner, nextRepo.name, branch, initial)
+          setFiles(new Map([[initial, text]]))
+        } finally {
+          setLoadingFile(false)
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open that repository.')
+    } finally {
+      setLoadingRepo(false)
+    }
+  }, [persistArchive, settings.githubToken])
+
+  const indexSources = useCallback(async () => {
+    const currentRepo = repoRef.current
+    if (!currentRepo || indexing) return
+    const run = ++indexRun.current
+    const dir = openPath ? openPath.split('/').slice(0, -1).join('/') : ''
+    const ranked = entries
+      .filter((entry) => (
+        entry.type === 'blob' &&
+        isSourcePath(entry.path) &&
+        !isSkippedPath(entry.path) &&
+        entry.size > 0 &&
+        entry.size < 120_000 &&
+        !filesRef.current.has(entry.path)
+      ))
+      .sort((a, b) => {
+        const aNear = dir && a.path.startsWith(`${dir}/`) ? 0 : 1
+        const bNear = dir && b.path.startsWith(`${dir}/`) ? 0 : 1
+        return aNear - bNear || a.size - b.size
+      })
+      .slice(0, INDEX_LIMIT)
+
+    if (ranked.length === 0) {
+      setIndexProgress({ done: filesRef.current.size, total: filesRef.current.size })
+      return
+    }
+
+    setIndexing(true)
+    setIndexProgress({ done: 0, total: ranked.length })
+    let cursor = 0
+    let done = 0
+    const worker = async () => {
+      while (cursor < ranked.length && indexRun.current === run) {
+        const entry = ranked[cursor]
+        cursor += 1
+        try {
+          const text = await fetchFile(currentRepo.owner, currentRepo.name, currentRepo.branch, entry.path)
+          if (indexRun.current !== run) return
+          setFiles((current) => {
+            if (current.has(entry.path)) return current
+            const next = new Map(current)
+            next.set(entry.path, text)
+            return next
+          })
+        } catch {
+          // Skip files that will not download and keep reading the rest.
+        } finally {
+          done += 1
+          if (indexRun.current === run) setIndexProgress({ done, total: ranked.length })
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, ranked.length) }, () => worker()))
+    if (indexRun.current === run) setIndexing(false)
+  }, [entries, indexing, openPath])
+
+  const addAnnotation = useCallback((path: string, start: number, end: number) => {
+    let created: string = crypto.randomUUID()
+    setAnnotations((current) => {
+      const existing = current.find((note) => note.path === path && note.startLine === start && note.endLine === end)
+      if (existing) {
+        created = existing.id
+        return current
+      }
+      const note: Annotation = {
+        id: created,
+        path,
+        startLine: start,
+        endLine: end,
+        note: '',
+        messages: [],
+        panel: 'note',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }
+      return [...current, note]
+    })
+    return created
+  }, [])
+
+  const updateAnnotation = useCallback((id: string, updater: (note: Annotation) => Annotation) => {
+    setAnnotations((current) => current.map((note) => (note.id === id ? updater({ ...note, updatedAt: Date.now() }) : note)))
+  }, [])
+
+  const deleteAnnotation = useCallback((id: string) => {
+    setAnnotations((current) => current.filter((note) => note.id !== id))
+  }, [])
+
+  const closeRepo = useCallback(() => {
+    const previous = repoRef.current
+    if (previous && notesRepo.current === `${previous.owner}/${previous.name}`) {
+      saveNotes(previous, annotationsRef.current)
+    }
+    if (previous) void persistArchive(previous, annotationsRef.current)
+    notesRepo.current = null
+    setArchivePath(null)
+    indexRun.current += 1
+    setRepo(null)
+    setEntries([])
+    setOpenPath(null)
+    setFiles(new Map())
+    setAnnotations([])
+    setError(null)
+    setView('code')
+    setFocus(null)
+    setIndexing(false)
+  }, [persistArchive])
+
+  return {
+    settings,
+    setSettings,
+    draftUrl,
+    setDraftUrl,
+    repo,
+    entries,
+    truncated,
+    openPath,
+    files,
+    loadingRepo,
+    loadingFile,
+    error,
+    view,
+    setView,
+    annotations,
+    focus,
+    indexing,
+    indexProgress,
+    fileSet,
+    indexed,
+    selectFile,
+    revealLine,
+    loadRepository,
+    indexSources,
+    addAnnotation,
+    updateAnnotation,
+    deleteAnnotation,
+    closeRepo,
+    archivePath,
+  }
+}
