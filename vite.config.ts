@@ -21,7 +21,9 @@ function githubHeaders(proxyReq: {
 export default defineConfig({
   plugins: [react(), notesArchivePlugin()],
   server: {
+    host: '127.0.0.1',
     port: 5173,
+    strictPort: true,
     proxy: {
       '/gh': {
         target: 'https://api.github.com',
@@ -45,6 +47,11 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/ollama/, ''),
       },
     },
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
   },
   test: {
     environment: 'node',
