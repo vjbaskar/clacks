@@ -31,6 +31,21 @@ describe('note archives', () => {
     expect(yaml).toContain('How does this passage work?')
     expect(yaml).toContain('color: yellow')
     expect(restored).toEqual([note])
+    expect(parseArchive(yaml).read).toEqual([])
+  })
+
+  it('keeps files marked read in the archive', () => {
+    const yaml = archiveToYaml(toArchive(
+      { owner: 'motdotla', name: 'dotenv', branch: 'master' },
+      [note],
+      '2026-12-18T10:46:00.000Z',
+      ['src/b.ts', 'README.md', 'README.md'],
+    ))
+    const archive = parseArchive(yaml)
+    expect(yaml).toContain('read:')
+    expect(archive.read).toEqual(['README.md', 'src/b.ts'])
+    const bare = yaml.replace(/\nread:\n  - README\.md\n  - src\/b\.ts/, '')
+    expect(parseArchive(bare).read).toEqual([])
   })
 
   it('keeps older notes white when they have no color', () => {

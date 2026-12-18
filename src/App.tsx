@@ -172,7 +172,7 @@ export function App() {
 
   const openSaved = async (file: string) => {
     const archive = await fetchArchive(file)
-    await workspace.loadRepository(archive.url, annotationsFromArchive(archive))
+    await workspace.loadRepository(archive.url, annotationsFromArchive(archive), archive.read)
     setLibraryOpen(false)
   }
 
