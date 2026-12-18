@@ -52,10 +52,10 @@ export function SettingsDialog({ settings, onSave, onClose }: SettingsDialogProp
           type="password"
           value={token}
           autoComplete="off"
-          placeholder="Optional, for private repos and higher rate limits"
+          placeholder="Paste a token for private repositories"
           onChange={(event) => setToken(event.target.value)}
         />
-        <p className="hint">Stored only in this browser. A token with repository read access is enough.</p>
+        <p className="hint">Create one at github.com/settings/tokens with access to read repositories. It stays in this browser.</p>
         <label htmlFor="model">Local model</label>
         <select id="model" value={model} onChange={(event) => setModel(event.target.value)}>
           {!models.includes(model) && <option value={model}>{model}</option>}

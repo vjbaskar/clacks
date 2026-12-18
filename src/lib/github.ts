@@ -48,10 +48,13 @@ async function readGitHubError(response: Response): Promise<string> {
   try {
     const data = (await response.json()) as { message?: string }
     if (response.status === 403 || response.status === 429) {
-      return data.message || 'GitHub rate limit reached. Add a personal access token in Settings.'
+      return data.message || 'GitHub rate limit reached. Paste a token in Settings.'
+    }
+    if (response.status === 401) {
+      return 'That GitHub token was rejected. Paste a new one in Settings.'
     }
     if (response.status === 404) {
-      return 'Repository or branch not found. Check the URL, or add a token in Settings if the repository is private.'
+      return 'Repository or branch not found. If it is private, paste a token in Settings.'
     }
     return data.message || `GitHub request failed (${response.status}).`
   } catch {
@@ -103,14 +106,22 @@ export async function fetchFile(
   name: string,
   branch: string,
   path: string,
+  token = '',
 ): Promise<string> {
   const encoded = path.split('/').map(encodeURIComponent).join('/')
+  const trimmed = token.trim()
+  if (trimmed) {
+    const api = await fetch(
+      `/gh/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${encoded}?ref=${encodeURIComponent(branch)}`,
+      { headers: { Accept: 'application/vnd.github.raw', 'X-GitHub-Token': trimmed } },
+    )
+    if (!api.ok) throw new GitHubError(api.status, await readGitHubError(api))
+    return api.text()
+  }
   const response = await fetch(
     `/raw/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/${encodeURIComponent(branch)}/${encoded}`,
   )
-  if (!response.ok) {
-    throw new GitHubError(response.status, `Could not read ${path}.`)
-  }
+  if (!response.ok) throw new GitHubError(response.status, `Could not read ${path}.`)
   return response.text()
 }
 

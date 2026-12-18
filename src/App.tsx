@@ -10,7 +10,9 @@ import { TramRail } from './components/TramRail'
 import { Welcome } from './components/Welcome'
 import { LINE_H, RAIL_PAD } from './lib/layout'
 import { isSkippedPath, isSourcePath, isTextPath } from './lib/languages'
+import { followName, type Place } from './lib/navigate'
 import { clampRailWidth, loadRailWidth, saveRailWidth } from './lib/storage'
+import { extractSymbols } from './lib/symbols'
 import type { LineRange } from './types'
 import { useWorkspace } from './useWorkspace'
 
@@ -24,6 +26,8 @@ export function App() {
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [railHeight, setRailHeight] = useState(0)
   const [railWidth, setRailWidthState] = useState(loadRailWidth)
+  const [trail, setTrail] = useState<Place[]>([])
+  const [jumpNote, setJumpNote] = useState<string | null>(null)
   const codeScroll = useRef<HTMLDivElement>(null)
   const railScroll = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
@@ -47,7 +51,15 @@ export function App() {
 
   useEffect(() => {
     autoIndex.current = null
+    setTrail([])
+    setJumpNote(null)
   }, [repo?.owner, repo?.name, repo?.branch])
+
+  useEffect(() => {
+    if (!jumpNote) return
+    const timer = window.setTimeout(() => setJumpNote(null), 2400)
+    return () => window.clearTimeout(timer)
+  }, [jumpNote])
 
   useEffect(() => {
     setSelection(null)
@@ -112,6 +124,40 @@ export function App() {
     setView('flow')
   }
 
+  const follow = async (line: number, name: string) => {
+    if (!openPath) return
+    let file = indexed.get(openPath) ?? null
+    if (!file && isSourcePath(openPath)) {
+      const text = await workspace.readSource(openPath)
+      if (text) file = extractSymbols(openPath, text)
+    }
+    const step = followName({
+      path: openPath,
+      line,
+      name,
+      file,
+      index: indexed,
+      files: fileSet,
+      stack: trail,
+    })
+    if (!step) {
+      setJumpNote(file ? `No mapped definition for ${name}.` : 'This file has no call map.')
+      return
+    }
+    let place = step.place
+    if (!step.precise) {
+      const text = await workspace.readSource(place.path)
+      if (text) {
+        const defined = extractSymbols(place.path, text).symbols.find((symbol) => symbol.kind !== 'module' && symbol.name === place.name)
+        if (defined) place = { ...place, line: defined.line }
+      }
+    }
+    setTrail(step.stack)
+    setView('code')
+    revealLine(place.path, place.line)
+    setJumpNote(step.back ? `Back to ${place.name}` : place.path === openPath ? place.name : `${place.name} in ${place.path}`)
+  }
+
   const openSaved = async (file: string) => {
     const archive = await fetchArchive(file)
     await workspace.loadRepository(archive.url, annotationsFromArchive(archive))
@@ -132,8 +178,16 @@ export function App() {
           onChange={workspace.setDraftUrl}
           onSubmit={workspace.loadRepository}
           onLibrary={() => setLibraryOpen(true)}
+          onSettings={() => setSettingsOpen(true)}
         />
         {library}
+        {settingsOpen && (
+          <SettingsDialog
+            settings={workspace.settings}
+            onSave={workspace.setSettings}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
       </>
     )
   }
@@ -198,6 +252,7 @@ export function App() {
                 onScroll={() => syncScroll(codeScroll.current, railScroll.current)}
                 onSelect={setSelection}
                 onHoverLine={setHoverLine}
+                onFollow={(line, name) => void follow(line, name)}
               />
             ) : (
               <p className="pane-status">This repository has no files.</p>
@@ -233,6 +288,7 @@ export function App() {
           </div>
         )}
       </div>
+      {jumpNote && <p className="toast">{jumpNote}</p>}
       {workspace.error && <p className="toast">{workspace.error}</p>}
       {settingsOpen && (
         <SettingsDialog

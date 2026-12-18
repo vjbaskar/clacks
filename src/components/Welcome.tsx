@@ -5,6 +5,7 @@ type WelcomeProps = {
   onChange: (value: string) => void
   onSubmit: (value: string) => void
   onLibrary: () => void
+  onSettings: () => void
 }
 
 const SAMPLES = [
@@ -12,7 +13,7 @@ const SAMPLES = [
   { label: 'pallets/markupsafe', value: 'https://github.com/pallets/markupsafe' },
 ]
 
-export function Welcome({ value, loading, error, onChange, onSubmit, onLibrary }: WelcomeProps) {
+export function Welcome({ value, loading, error, onChange, onSubmit, onLibrary, onSettings }: WelcomeProps) {
   return (
     <main className="welcome">
       <section className="welcome-copy">
@@ -31,6 +32,7 @@ export function Welcome({ value, loading, error, onChange, onSubmit, onLibrary }
           the way you would in a shared document. Each note can stay a comment, or become a chat with
           a local model about that exact passage.
         </p>
+        <p className="hint">Public repositories open as they are. For a private one, paste a token in Settings.</p>
         <form
           onSubmit={(event) => {
             event.preventDefault()
@@ -54,6 +56,7 @@ export function Welcome({ value, loading, error, onChange, onSubmit, onLibrary }
           {error && <p className="form-error">{error}</p>}
         </form>
         <div className="samples">
+          <button type="button" onClick={onSettings}>Settings</button>
           <button type="button" onClick={onLibrary}>Load existing</button>
           <span>Try</span>
           {SAMPLES.map((sample) => (

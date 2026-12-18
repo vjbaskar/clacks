@@ -39,7 +39,7 @@ npm run dev
 
 Open http://localhost:5173.
 
-1. Paste a GitHub URL, or `owner/name`, and choose **Open**. Public repositories work without a token. For a private repository, or if GitHub rate-limits you, open **Settings** and add a token with repository read access. The token stays in this browser. It is not written into the notes files.
+1. Paste a GitHub URL, or `owner/name`, and choose **Open**. Public repositories open with no extra step. For a private repository, open **Settings** and paste a GitHub token. Create one at [github.com/settings/tokens](https://github.com/settings/tokens) with access to read repositories. The token stays in this browser. It is not written into the notes files.
 2. Pick a file in the tree. Select line numbers, then leave a **Comment** or **Ask AI** about that passage. The notes column is the clacks. Drag its left edge, or use − and +, to change the width.
 3. **Flowchart** shows which functions in the repository the current file calls. **Index repository** reads more source files so those links can be resolved. Choosing a function opens it in the code view.
 4. Comments and AI threads are saved as you work, one file per repository:

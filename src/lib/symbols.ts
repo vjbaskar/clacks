@@ -38,6 +38,7 @@ export function extractSymbols(path: string, source: string): FileSymbols {
       'c',
     )
   }
+  if (ext === 'nf') return extractNextflow(path, source)
   if (['c', 'h', 'cc', 'cpp', 'cxx', 'hpp'].includes(ext)) {
     return extractBrace(
       path,
@@ -546,4 +547,89 @@ function maskCode(source: string, rust: boolean): string {
     index += 1
   }
   return chars.join('')
+}
+
+const NEXTFLOW_SKIP = new Set([
+  'if', 'else', 'elif', 'process', 'workflow', 'include', 'take', 'emit', 'main', 'script',
+  'shell', 'exec', 'input', 'output', 'when', 'stub', 'true', 'false', 'null', 'return',
+])
+
+function extractNextflow(path: string, source: string): FileSymbols {
+  const symbols: SymbolDef[] = [{ name: 'module', line: 1, kind: 'module', calls: [] }]
+  const imports: Record<string, ImportBinding> = {}
+  const includeRe = /include\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g
+  for (const match of source.matchAll(includeRe)) {
+    const spec = match[2]
+    for (const part of match[1].split(/[;\n]/)) {
+      const name = part.trim().match(/^([A-Za-z_]\w*)(?:\s+as\s+([A-Za-z_]\w*))?$/)
+      if (!name) continue
+      imports[name[2] ?? name[1]] = { source: spec, exportName: name[1] }
+    }
+  }
+  const defRe = /\b(?:process|workflow)\s+([A-Za-z_]\w*)/g
+  for (const match of source.matchAll(defRe)) {
+    const line = source.slice(0, match.index ?? 0).split('\n').length
+    symbols.push({ name: match[1], line, kind: 'function', calls: [] })
+  }
+  const blank = blankNextflow(source)
+  const callRe = /\b([A-Za-z_]\w*)\s*\(/g
+  for (const match of blank.matchAll(callRe)) {
+    const name = match[1]
+    if (NEXTFLOW_SKIP.has(name)) continue
+    const line = blank.slice(0, match.index ?? 0).split('\n').length
+    const owner = [...symbols].reverse().find((symbol) => symbol.line <= line) ?? symbols[0]
+    if (owner.name === name && owner.line === line) continue
+    owner.calls.push({ name, line })
+  }
+  return { path, symbols, imports }
+}
+
+function blankNextflow(source: string): string {
+  let out = ''
+  let index = 0
+  while (index < source.length) {
+    if (source.startsWith('"""', index) || source.startsWith("'''", index)) {
+      const quote = source.slice(index, index + 3)
+      out += '   '
+      index += 3
+      const end = source.indexOf(quote, index)
+      const stop = end === -1 ? source.length : end
+      out += source.slice(index, stop).replace(/[^\n]/g, ' ')
+      index = stop
+      if (end !== -1) {
+        out += '   '
+        index += 3
+      }
+      continue
+    }
+    const char = source[index]
+    if (char === '"' || char === "'") {
+      out += ' '
+      index += 1
+      while (index < source.length && source[index] !== char && source[index] !== '\n') {
+        if (source[index] === '\\' && index + 1 < source.length) {
+          out += '  '
+          index += 2
+          continue
+        }
+        out += ' '
+        index += 1
+      }
+      if (source[index] === char) {
+        out += ' '
+        index += 1
+      }
+      continue
+    }
+    if (char === '/' && source[index + 1] === '/') {
+      while (index < source.length && source[index] !== '\n') {
+        out += ' '
+        index += 1
+      }
+      continue
+    }
+    out += char
+    index += 1
+  }
+  return out
 }

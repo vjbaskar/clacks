@@ -1,6 +1,6 @@
 import type { FileSymbols, ResolvedTarget, SymbolDef } from '../types'
 
-const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.vue', '.svelte']
+const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', '.vue', '.svelte', '.nf']
 
 export function resolveModule(fromFile: string, spec: string, files: Set<string>): string | null {
   if (!spec) return null

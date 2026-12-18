@@ -1,12 +1,12 @@
 const SOURCE = new Set([
   'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'py', 'go', 'rs', 'java', 'kt', 'kts',
   'swift', 'c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'cs', 'php', 'rb', 'vue', 'svelte',
-  'scala', 'lua',
+  'scala', 'lua', 'nf',
 ])
 
 const TEXT = new Set([
   ...SOURCE,
-  'md', 'mdx', 'json', 'yml', 'yaml', 'toml', 'css', 'scss', 'html', 'htm', 'xml',
+  'nf', 'md', 'mdx', 'json', 'yml', 'yaml', 'toml', 'css', 'scss', 'html', 'htm', 'xml',
   'svg', 'sql', 'sh', 'bash', 'zsh', 'txt', 'env', 'ini', 'cfg', 'gradle', 'graphql',
   'gql', 'prisma', 'lock', 'gitignore', 'dockerignore', 'editorconfig',
 ])
@@ -90,9 +90,11 @@ export function highlightLanguage(path: string): string | null {
     gql: 'javascript',
   }
   if (base === 'dockerfile') return 'bash'
+  if (ext === 'nf') return 'groovy'
   return map[ext] ?? null
 }
 
 export function languageLabel(path: string): string {
+  if (extensionOf(path) === 'nf') return 'nextflow'
   return highlightLanguage(path) ?? (extensionOf(path) || 'text')
 }

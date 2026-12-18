@@ -50,6 +50,7 @@ button { cursor: pointer; }
 }
 .primary:disabled { opacity: 0.45; cursor: default; }
 .text-button, .icon-button { background: transparent; }
+.welcome .hint { margin-top: 0; }
 .icon-button { width: 28px; height: 28px; border-radius: 50%; }
 .icon-button:hover, .text-button:hover { background: rgba(35, 30, 24, 0.06); }
 
@@ -284,6 +285,7 @@ button { cursor: pointer; }
 }
 .code-row.is-selected .ln, .code-row:hover .ln { background: #f7f1e6; }
 .code-row.is-selected .ln { background: var(--select); color: var(--tram); }
+.code-scroll.is-armed code { cursor: pointer; }
 .code-row code {
   font-family: var(--mono);
   font-size: 13px;

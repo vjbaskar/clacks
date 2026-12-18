@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { highlightLines } from '../lib/highlight'
 import { fileName, highlightLanguage, isTextPath, languageLabel } from '../lib/languages'
 import { LINE_H } from '../lib/layout'
@@ -18,6 +18,7 @@ type CodePaneProps = {
   onScroll: () => void
   onSelect: (range: LineRange) => void
   onHoverLine: (line: number | null) => void
+  onFollow: (line: number, name: string) => void
 }
 
 export function CodePane({
@@ -32,10 +33,12 @@ export function CodePane({
   onScroll,
   onSelect,
   onHoverLine,
+  onFollow,
 }: CodePaneProps) {
   const scroller = scrollerRef
   const anchor = useRef<number | null>(null)
   const dragging = useRef(false)
+  const [armed, setArmed] = useState(false)
   const language = highlightLanguage(path)
   const binary = Boolean(source?.includes('\u0000'))
   const huge = Boolean(source && source.length > 400_000)
@@ -52,8 +55,19 @@ export function CodePane({
     const end = () => {
       dragging.current = false
     }
+    const arm = (event: KeyboardEvent) => setArmed(event.ctrlKey || event.metaKey)
+    const disarm = (event: KeyboardEvent) => setArmed(event.ctrlKey || event.metaKey)
+    const blur = () => setArmed(false)
     window.addEventListener('mouseup', end)
-    return () => window.removeEventListener('mouseup', end)
+    window.addEventListener('keydown', arm)
+    window.addEventListener('keyup', disarm)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('mouseup', end)
+      window.removeEventListener('keydown', arm)
+      window.removeEventListener('keyup', disarm)
+      window.removeEventListener('blur', blur)
+    }
   }, [])
 
   useEffect(() => {
@@ -65,6 +79,14 @@ export function CodePane({
     }
     node.scrollTop = 0
   }, [focus, path, lines.length, scroller])
+
+  const followClick = (event: ReactMouseEvent, line: number) => {
+    if (!event.ctrlKey && !event.metaKey) return
+    if ((event.target as HTMLElement).closest('.ln')) return
+    event.preventDefault()
+    const name = identifierAtPoint(event.clientX, event.clientY)
+    if (name) onFollow(line, name)
+  }
 
   const begin = (line: number, shift: boolean) => {
     dragging.current = true
@@ -82,10 +104,10 @@ export function CodePane({
         <p className="crumbs">{path.split('/').map((part, index, all) => (
           <span key={`${part}-${index}`}>{part}{index < all.length - 1 ? ' / ' : ''}</span>
         ))}</p>
-        <p className="filemeta">{languageLabel(path)} · {fileName(path)}</p>
+        <p className="filemeta">{languageLabel(path)} · {fileName(path)} · Ctrl-click or ⌘-click follows a name</p>
       </div>
       <div
-        className="code-scroll"
+        className={armed ? 'code-scroll is-armed' : 'code-scroll'}
         ref={scroller}
         onScroll={onScroll}
         onMouseLeave={() => onHoverLine(null)}
@@ -117,11 +139,17 @@ export function CodePane({
                     onHoverLine(line)
                     if (dragging.current && anchor.current != null) onSelect(span(anchor.current, line))
                   }}
+                  onMouseDown={(event) => followClick(event, line)}
+                  onContextMenu={(event) => {
+                    if (!event.ctrlKey) return
+                    event.preventDefault()
+                  }}
                 >
                   <button
                     type="button"
                     className="ln"
                     onMouseDown={(event) => {
+                      if (event.ctrlKey || event.metaKey) return
                       event.preventDefault()
                       begin(line, event.shiftKey)
                     }}
@@ -142,4 +170,22 @@ export function CodePane({
 
 function span(a: number, b: number): LineRange {
   return { start: Math.min(a, b), end: Math.max(a, b) }
+}
+
+function identifierAtPoint(x: number, y: number): string | null {
+  const positioned = document.caretPositionFromPoint?.(x, y)
+  const range = positioned ? null : document.caretRangeFromPoint?.(x, y)
+  const node = positioned?.offsetNode ?? range?.startContainer
+  let offset = positioned?.offset ?? range?.startOffset ?? 0
+  if (!node || node.nodeType !== Node.TEXT_NODE) return null
+  const text = node.textContent ?? ''
+  if (offset > 0 && offset === text.length) offset -= 1
+  if (!/[A-Za-z0-9_]/.test(text[offset] ?? '') && offset > 0 && /[A-Za-z0-9_]/.test(text[offset - 1] ?? '')) offset -= 1
+  if (!/[A-Za-z0-9_]/.test(text[offset] ?? '')) return null
+  let start = offset
+  let end = offset + 1
+  while (start > 0 && /[A-Za-z0-9_]/.test(text[start - 1])) start -= 1
+  while (end < text.length && /[A-Za-z0-9_]/.test(text[end])) end += 1
+  const word = text.slice(start, end)
+  return /^[A-Za-z_]/.test(word) ? word : null
 }

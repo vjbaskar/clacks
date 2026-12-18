@@ -44,6 +44,8 @@ export function useWorkspace() {
   const indexRun = useRef(0)
   const focusTick = useRef(0)
   const archiveSignature = useRef('')
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
 
   const setSettings = useCallback((next: Settings) => {
     setSettingsState(next)
@@ -97,25 +99,36 @@ export function useWorkspace() {
     return out
   }, [files])
 
-  const ensureFile = useCallback(async (path: string) => {
+  const readSource = useCallback(async (path: string): Promise<string | null> => {
+    const cached = filesRef.current.get(path)
+    if (cached != null) return cached
     const currentRepo = repoRef.current
-    if (!currentRepo || filesRef.current.has(path)) return
-    setLoadingFile(true)
-    setError(null)
+    if (!currentRepo) return null
     try {
-      const text = await fetchFile(currentRepo.owner, currentRepo.name, currentRepo.branch, path)
+      const text = await fetchFile(currentRepo.owner, currentRepo.name, currentRepo.branch, path, settingsRef.current.githubToken)
       setFiles((current) => {
         if (current.has(path)) return current
         const next = new Map(current)
         next.set(path, text)
         return next
       })
+      return text
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open that file.')
+      return null
+    }
+  }, [])
+
+  const ensureFile = useCallback(async (path: string) => {
+    if (filesRef.current.has(path)) return
+    setLoadingFile(true)
+    setError(null)
+    try {
+      await readSource(path)
     } finally {
       setLoadingFile(false)
     }
-  }, [])
+  }, [readSource])
 
   const selectFile = useCallback((path: string) => {
     setAnnotations((current) => current.filter((note) => note.note.trim() || note.messages.length > 0))
@@ -188,7 +201,7 @@ export function useWorkspace() {
       if (initial) {
         setLoadingFile(true)
         try {
-          const text = await fetchFile(nextRepo.owner, nextRepo.name, branch, initial)
+          const text = await fetchFile(nextRepo.owner, nextRepo.name, branch, initial, settingsRef.current.githubToken)
           setFiles(new Map([[initial, text]]))
         } finally {
           setLoadingFile(false)
@@ -236,7 +249,7 @@ export function useWorkspace() {
         const entry = ranked[cursor]
         cursor += 1
         try {
-          const text = await fetchFile(currentRepo.owner, currentRepo.name, currentRepo.branch, entry.path)
+          const text = await fetchFile(currentRepo.owner, currentRepo.name, currentRepo.branch, entry.path, settingsRef.current.githubToken)
           if (indexRun.current !== run) return
           setFiles((current) => {
             if (current.has(entry.path)) return current
@@ -331,6 +344,7 @@ export function useWorkspace() {
     indexed,
     selectFile,
     revealLine,
+    readSource,
     loadRepository,
     indexSources,
     addAnnotation,

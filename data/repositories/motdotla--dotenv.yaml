@@ -1,0 +1,45 @@
+repository: motdotla/dotenv
+owner: motdotla
+name: dotenv
+branch: master
+url: https://github.com/motdotla/dotenv
+updated: 2026-12-18T12:02:38.345Z
+notes:
+  - id: 5c130b23-271f-4977-a03c-e4be13577acd
+    path: README.md
+    startLine: 11
+    endLine: 11
+    created: 2026-12-18T10:29:17.857Z
+    updated: 2026-12-18T10:30:06.088Z
+    comment: This heading starts the usage section. The steps below show installing dotenv and loading a .env file into process.env.
+    discussion:
+      - role: user
+        content: How does this passage work?
+      - role: assistant
+        content: |-
+          This passage is part of a README.md file for the dotenv package. It explains how to use the dotenv module to load environment variables from a `.env` file into `process.env` in a Node.js application.
+
+          Starting from line 11, the passage introduces the "Usage" section. Here's a breakdown of what it covers:
+
+          1. **Installation**: The user is instructed to install the dotenv package using npm. The command shown is:
+             ```sh
+             npm install dotenv --save
+             ```
+             This installs dotenv as a dependency in the project.
+
+          2. **Creating a `.env` file**: The user is then directed to create a `.env` file in the root directory of their project. The file should contain key-value pairs representing environment variables, such as:
+             ```ini
+             # .env
+             HELLO="Dotenv"
+             OPENAI_API_KEY="your-api-key-goes-here"
+             ```
+
+          3. **Configuring dotenv in the application**: The passage mentions that dotenv should be imported and configured as early as possible in the application. However, the specific code for this configuration is not shown in the snippet. Typically, this would involve requiring the dotenv module and calling a function like `require('dotenv').config()`.
+
+          The passage does not explicitly show the function calls, but it implies that after the `.env` file is created and the dotenv module is installed, the application should include a line like:
+          ```js
+          require('dotenv').config();
+          ```
+          This line would be placed early in the application, often at the top of the main entry file (e.g., `index.js` or `app.js`), to ensure that all environment variables are loaded before any other code that might rely on them.
+
+          The passage does not provide the exact function calls, but it sets up the context for how to use the dotenv module effectively.

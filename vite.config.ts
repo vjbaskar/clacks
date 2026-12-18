@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { notesArchivePlugin } from './server/notes-plugin'
@@ -6,15 +7,15 @@ function githubHeaders(proxyReq: {
   getHeader: (name: string) => unknown
   removeHeader: (name: string) => void
   setHeader: (name: string, value: string) => void
-}) {
-  const token = proxyReq.getHeader('x-github-token')
+}, req: IncomingMessage) {
+  const headerToken = proxyReq.getHeader('x-github-token')
   proxyReq.removeHeader('x-github-token')
-  proxyReq.setHeader('User-Agent', 'clack')
-  proxyReq.setHeader('Accept', 'application/vnd.github+json')
+  const token = typeof headerToken === 'string' ? headerToken.trim() : ''
+  const accept = req.headers.accept || ''
+  proxyReq.setHeader('User-Agent', 'clacks')
+  proxyReq.setHeader('Accept', accept.includes('application/vnd.github.raw') ? 'application/vnd.github.raw' : 'application/vnd.github+json')
   proxyReq.setHeader('X-GitHub-Api-Version', '2022-11-28')
-  if (typeof token === 'string' && token.trim()) {
-    proxyReq.setHeader('Authorization', `Bearer ${token.trim()}`)
-  }
+  if (token) proxyReq.setHeader('Authorization', `Bearer ${token}`)
 }
 
 export default defineConfig({
@@ -28,7 +29,7 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/gh/, ''),
         configure: (proxy) => {
           const server = proxy as unknown as {
-            on: (event: 'proxyReq', listener: typeof githubHeaders) => void
+            on: (event: 'proxyReq', listener: (proxyReq: Parameters<typeof githubHeaders>[0], req: IncomingMessage) => void) => void
           }
           server.on('proxyReq', githubHeaders)
         },
