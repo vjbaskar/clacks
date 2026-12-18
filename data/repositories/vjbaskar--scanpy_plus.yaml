@@ -1,0 +1,50 @@
+repository: vjbaskar/scanpy_plus
+owner: vjbaskar
+name: scanpy_plus
+branch: main
+url: https://github.com/vjbaskar/scanpy_plus
+updated: 2026-12-18T10:50:42.458Z
+notes:
+  - id: efe95838-6dfb-4d5a-9cd6-a84f7a21582b
+    path: scanpy_plus/pp/hvg.py
+    startLine: 64
+    endLine: 64
+    created: 2026-12-18T10:41:06.325Z
+    updated: 2026-12-18T10:41:19.598Z
+    comment: ""
+    discussion:
+      - role: user
+        content: How does this passage work?
+      - role: assistant
+        content: |-
+          This passage is part of a function that processes an `AnnData` object to select highly variable genes (HVGs) while handling batch effects. Specifically, it calls another function `clean_batches` to clean up small batches in the data.
+
+          1. **Logging Information**: The code starts by logging a message indicating that it is cleaning batches to relegate small batches out.
+          2. **Renaming Batch Key**: A new batch key is created by appending "_1" to the original batch key. This new key is used to identify the cleaned batches.
+          3. **Calling `clean_batches` Function**: The `clean_batches` function is called with the current `AnnData` object (`adata`), the original batch key (`batch_key`), the new batch key (`new_batch_key`), and the `min_cells` parameter. This function likely removes or merges small batches that have fewer than `min_cells` cells, to prevent instability in the Variational Autoencoder (VAE) model.
+          4. **Updating `adata` and `new_batch_key`**: After calling `clean_batches`, the `adata` object and the `new_batch_key` are updated with the results from the function.
+
+          The `clean_batches` function is not defined in the snippet, but it is assumed to modify the `adata` object and return the updated object along with the new batch key. This ensures that the subsequent steps in the function can use the cleaned data for selecting highly variable genes.
+  - id: 821d72f5-a8ae-4ce0-aff1-51cb20ee3b30
+    path: README.md
+    startLine: 57
+    endLine: 57
+    created: 2026-12-18T10:46:47.052Z
+    updated: 2026-12-18T10:46:59.900Z
+    comment: ""
+    discussion:
+      - role: user
+        content: How does this passage work?
+      - role: assistant
+        content: |-
+          This passage provides a command to install the `scanpy_plus` package from a GitHub repository, with specific extras. Here's a breakdown:
+
+          1. The command `python -m pip install "scanpy_plus[scanpy,scvi] @ git+https://github.com/vjbaskar/scanpy_plus.git"` is used to install the `scanpy_plus` package from the GitHub repository `https://github.com/vjbaskar/scanpy_plus.git`.
+
+          2. The `@` symbol is used to specify the exact version or branch of the package to install. In this case, it's the latest version of the repository.
+
+          3. The `[scanpy,scvi]` part specifies the extras to be installed. This means that both the `scanpy` and `scvi` extras will be included in the installation.
+
+          4. The `scanpy` extra includes dependencies for most functions in `scanpy_plus`, while the `scvi` extra includes dependencies for the `tl.run_scvi` function.
+
+          When this command is executed, it calls the `pip` package manager to install the `scanpy_plus` package with the specified extras from the GitHub repository. The `pip` command will handle downloading the package and its dependencies, and installing them in the current Python environment.
