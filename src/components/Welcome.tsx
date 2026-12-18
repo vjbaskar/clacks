@@ -25,12 +25,12 @@ export function Welcome({ value, loading, error, onChange, onSubmit, onLibrary, 
           </div>
         </div>
         <p className="clacks-line">
-          Clacks is a high-speed semaphore communications network in the Discworld, a set of towers in tandem to relay messages.
-        </p>
-        <p className="lede">
           Open a GitHub repository, follow how its functions call each other, and write in the margin
           the way you would in a shared document. Each note can stay a comment, or become a chat with
           a local model about that exact passage.
+        </p>
+        <p className="lede">
+          Clacks is a high-speed semaphore communications network in the Discworld, a set of towers in tandem to relay messages. The notes column takes that name: a comment is a message relayed beside the code.
         </p>
         <p className="hint">Public repositories open as they are. For a private one, paste a token in Settings.</p>
         <form
@@ -65,6 +65,7 @@ export function Welcome({ value, loading, error, onChange, onSubmit, onLibrary, 
             </button>
           ))}
         </div>
+        <p className="copyright">© 2026 Vijaya Baskar</p>
       </section>
       <section className="welcome-preview" aria-hidden="true">
         <div className="preview-top">

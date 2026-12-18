@@ -93,7 +93,7 @@ button { cursor: pointer; }
   font-size: 22px;
   font-weight: 520;
   line-height: 1.35;
-  max-width: 34ch;
+  max-width: 36ch;
 }
 .lede { color: var(--muted); font-size: 17px; max-width: 42ch; }
 .welcome label { display: block; margin-bottom: 8px; font-size: 13px; }
@@ -113,6 +113,11 @@ button { cursor: pointer; }
   background: transparent;
   border-radius: 999px;
   padding: 6px 10px;
+}
+.copyright {
+  margin: 18px 0 0;
+  color: var(--faint);
+  font-size: 13px;
 }
 .welcome-preview {
   background: var(--sheet);
