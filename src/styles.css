@@ -394,7 +394,8 @@ button { cursor: pointer; }
 .note-card.is-red { background: #ffd0d0; }
 .note-card.is-blue { background: #d7e6ff; }
 .note-card.is-active { border-color: #efd3c8; }
-.note-colors { display: flex; gap: 6px; margin: 0 0 8px; }
+.note-colors { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.note-meaning { color: var(--muted); font-size: 12px; }
 .note-colors .swatch {
   width: 18px;
   height: 18px;

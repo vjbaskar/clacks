@@ -62,6 +62,14 @@ export const NOTE_COLORS = ['white', 'yellow', 'green', 'red', 'blue'] as const
 
 export type NoteColor = (typeof NOTE_COLORS)[number]
 
+export const NOTE_COLOR_LABELS: Record<NoteColor, string> = {
+  white: 'General',
+  yellow: 'Interesting ideas',
+  green: 'Very nice implementation',
+  red: 'Red flag',
+  blue: 'Code flow',
+}
+
 export function asNoteColor(value: unknown): NoteColor {
   return typeof value === 'string' && (NOTE_COLORS as readonly string[]).includes(value) ? value as NoteColor : 'white'
 }

@@ -3,7 +3,7 @@ import { LINE_H, RAIL_PAD, placeCards } from '../lib/layout'
 import { RAIL_WIDTH_MIN, RAIL_WIDTH_STEP } from '../lib/storage'
 import { streamChat } from '../lib/ollama'
 import { passageContext } from '../lib/prompt'
-import { NOTE_COLORS, type Annotation, type LineRange } from '../types'
+import { NOTE_COLOR_LABELS, NOTE_COLORS, type Annotation, type LineRange } from '../types'
 
 const CARD_GAP = 14
 
@@ -284,18 +284,19 @@ function NoteCard({
           </div>
           {note.panel === 'note' ? (
             <>
-              <div className="note-colors" role="group" aria-label="Comment color">
+              <div className="note-colors" role="group" aria-label="Comment meaning">
                 {NOTE_COLORS.map((color) => (
                   <button
                     key={color}
                     type="button"
                     className={`swatch is-${color}`}
-                    aria-label={color === 'white' ? 'White' : color[0].toUpperCase() + color.slice(1)}
+                    aria-label={NOTE_COLOR_LABELS[color]}
                     aria-pressed={note.color === color}
-                    title={color === 'white' ? 'White' : color[0].toUpperCase() + color.slice(1)}
+                    title={NOTE_COLOR_LABELS[color]}
                     onClick={() => onUpdate(note.id, (current) => ({ ...current, color }))}
                   />
                 ))}
+                <span className="note-meaning">{NOTE_COLOR_LABELS[note.color]}</span>
               </div>
               <textarea
                 value={note.note}
