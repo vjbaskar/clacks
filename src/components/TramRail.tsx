@@ -3,7 +3,7 @@ import { LINE_H, RAIL_PAD, placeCards } from '../lib/layout'
 import { RAIL_WIDTH_MIN, RAIL_WIDTH_STEP } from '../lib/storage'
 import { streamChat } from '../lib/ollama'
 import { passageContext } from '../lib/prompt'
-import { NOTE_COLORS, type Annotation, type LineRange } from '../types'
+import { NOTE_COLOR_LABELS, NOTE_COLORS, type Annotation, type LineRange } from '../types'
 
 const CARD_GAP = 14
 
@@ -217,6 +217,7 @@ function NoteCard({
 }) {
   const ref = useRef<HTMLElement>(null)
   const [confirming, setConfirming] = useState(false)
+  const [minimized, setMinimized] = useState(false)
 
   useEffect(() => {
     const node = ref.current
@@ -231,69 +232,86 @@ function NoteCard({
     <article
       id={`note-${note.id}`}
       ref={ref}
-      className={['note-card', `is-${note.color}`, active ? 'is-active' : ''].filter(Boolean).join(' ')}
+      className={['note-card', `is-${note.color}`, active ? 'is-active' : '', minimized ? 'is-min' : ''].filter(Boolean).join(' ')}
       style={{ top }}
       onMouseDown={() => onFocus(note.id)}
     >
       <header>
         <span>{note.startLine === note.endLine ? `Line ${note.startLine}` : `Lines ${note.startLine}–${note.endLine}`}</span>
-        <button
-          type="button"
-          className="icon-button"
-          onClick={() => {
-            if (!confirming && (note.note.trim() || note.messages.length > 0)) {
-              setConfirming(true)
-              return
-            }
-            onDelete(note.id)
-          }}
-        >
-          {confirming ? 'Delete' : '×'}
-        </button>
+        <div className="note-actions">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={minimized ? 'Expand comment' : 'Minimise comment'}
+            aria-expanded={!minimized}
+            title={minimized ? 'Expand' : 'Minimise'}
+            onClick={() => setMinimized((current) => !current)}
+          >
+            {minimized ? '+' : '−'}
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => {
+              if (!confirming && (note.note.trim() || note.messages.length > 0)) {
+                setConfirming(true)
+                return
+              }
+              onDelete(note.id)
+            }}
+          >
+            {confirming ? 'Delete' : '×'}
+          </button>
+        </div>
       </header>
-      <div className="mode-switch" role="group" aria-label="Note or AI chat">
-        <button
-          type="button"
-          aria-pressed={note.panel === 'note'}
-          onClick={() => onUpdate(note.id, (current) => ({ ...current, panel: 'note' }))}
-        >
-          Comment
-        </button>
-        <button
-          type="button"
-          aria-pressed={note.panel === 'chat'}
-          onClick={() => onUpdate(note.id, (current) => ({ ...current, panel: 'chat' }))}
-        >
-          Ask AI
-        </button>
-      </div>
-      {note.panel === 'note' ? (
+      {!minimized && (
         <>
-          <div className="note-colors" role="group" aria-label="Comment color">
-            {NOTE_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                className={`swatch is-${color}`}
-                aria-label={color === 'white' ? 'White' : color[0].toUpperCase() + color.slice(1)}
-                aria-pressed={note.color === color}
-                title={color === 'white' ? 'White' : color[0].toUpperCase() + color.slice(1)}
-                onClick={() => onUpdate(note.id, (current) => ({ ...current, color }))}
-              />
-            ))}
+          <div className="mode-switch" role="group" aria-label="Note or AI chat">
+            <button
+              type="button"
+              aria-pressed={note.panel === 'note'}
+              onClick={() => onUpdate(note.id, (current) => ({ ...current, panel: 'note' }))}
+            >
+              Comment
+            </button>
+            <button
+              type="button"
+              aria-pressed={note.panel === 'chat'}
+              onClick={() => onUpdate(note.id, (current) => ({ ...current, panel: 'chat' }))}
+            >
+              Ask AI
+            </button>
           </div>
-          <textarea
-          value={note.note}
-          placeholder="How this passage works…"
-          aria-label="Comment on how this code works"
-          onChange={(event) => {
-            const value = event.target.value
-            onUpdate(note.id, (current) => ({ ...current, note: value }))
-          }}
-        />
+          {note.panel === 'note' ? (
+            <>
+              <div className="note-colors" role="group" aria-label="Comment meaning">
+                {NOTE_COLORS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`swatch is-${color}`}
+                    aria-label={NOTE_COLOR_LABELS[color]}
+                    aria-pressed={note.color === color}
+                    title={NOTE_COLOR_LABELS[color]}
+                    onClick={() => onUpdate(note.id, (current) => ({ ...current, color }))}
+                  />
+                ))}
+                <span className="note-meaning">{NOTE_COLOR_LABELS[note.color]}</span>
+              </div>
+              <textarea
+                value={note.note}
+                placeholder="How this passage works…"
+                aria-label="Comment on how this code works"
+                onChange={(event) => {
+                  const value = event.target.value
+                  onUpdate(note.id, (current) => ({ ...current, note: value }))
+                }}
+              />
+            </>
+          ) : (
+            <AiChat note={note} source={source} path={path} model={model} onUpdate={onUpdate} />
+          )}
         </>
-      ) : (
-        <AiChat note={note} source={source} path={path} model={model} onUpdate={onUpdate} />
       )}
     </article>
   )

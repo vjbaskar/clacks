@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fileName } from '../lib/languages'
 import { buildRepoMap, fileNodeId, notesOnSpan, type RepoEdge, type RepoMap as RepoGraph } from '../lib/repomap'
-import type { Annotation, FileSymbols } from '../types'
+import { NOTE_COLOR_LABELS, type Annotation, type FileSymbols } from '../types'
 
 type RepoMapProps = {
   index: Map<string, FileSymbols>
@@ -179,6 +179,8 @@ export function RepoMap({ index, files, notes, indexing, progress, sourceCount, 
                   <li key={note.id} className={`map-comment is-${note.color}`}>
                     <p className="map-comment-where">
                       {note.startLine === note.endLine ? `Line ${note.startLine}` : `Lines ${note.startLine}–${note.endLine}`}
+                      {' · '}
+                      {NOTE_COLOR_LABELS[note.color]}
                     </p>
                     {note.note.trim() && <p className="map-comment-text">{note.note}</p>}
                     {note.messages.filter((message) => message.content.trim()).map((message, index) => (

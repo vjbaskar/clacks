@@ -394,7 +394,8 @@ button { cursor: pointer; }
 .note-card.is-red { background: #ffd0d0; }
 .note-card.is-blue { background: #d7e6ff; }
 .note-card.is-active { border-color: #efd3c8; }
-.note-colors { display: flex; gap: 6px; margin: 0 0 8px; }
+.note-colors { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.note-meaning { color: var(--muted); font-size: 12px; }
 .note-colors .swatch {
   width: 18px;
   height: 18px;
@@ -410,6 +411,8 @@ button { cursor: pointer; }
 .note-colors .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--ink); }
 .note-card textarea { background: transparent; }
 .note-card header { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; }
+.note-actions { display: flex; align-items: center; gap: 2px; }
+.note-card.is-min { padding-bottom: 10px; }
 .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 .mode-switch button {
   border: 1px solid var(--line);

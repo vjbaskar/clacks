@@ -37,7 +37,7 @@ Start the app:
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. The app always uses that port and does not move to another one.
 
 1. Paste a GitHub URL, or `owner/name`, and choose **Open**. Public repositories open with no extra step. For a private repository, open **Settings** and paste a GitHub token. Create one at [github.com/settings/tokens](https://github.com/settings/tokens) with access to read repositories. The token stays in this browser. It is not written into the notes files.
 2. Pick a file in the tree. Select line numbers, then leave a **Comment** or **Ask AI** about that passage. The notes column is the clacks. Drag its left edge, or use − and +, to change the width.
